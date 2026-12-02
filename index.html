@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Supercomputer Explorer — ระบบจำลองซูเปอร์คอมพิวเตอร์ 3 มิติ</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Prompt & Sarabun for clean Thai technical typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Sarabun', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cyber: {
+              950: '#04070d',
+              900: '#090f1d',
+              800: '#101a30',
+              cyan: '#06b6d4',
+              glow: '#22d3ee',
+              amber: '#f59e0b',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #04070d;
+      color: #e2e8f0;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Glassmorphism HUD */
+    .hud-panel {
+      background: rgba(9, 15, 29, 0.76);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(34, 211, 238, 0.22);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .hud-btn {
+      background: rgba(16, 26, 48, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .hud-btn:hover {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: rgba(34, 211, 238, 0.55);
+      color: #22d3ee;
+    }
+    .hud-btn.active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.3), rgba(59, 130, 246, 0.25));
+      border-color: #22d3ee;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(34, 211, 238, 0.28);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(30, 41, 59, 0.9);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid rgba(34, 211, 238, 0.25);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #22d3ee;
+      cursor: pointer;
+      box-shadow: 0 0 12px #22d3ee;
+      border: 2px solid #ffffff;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(34, 211, 238, 0.35); border-radius: 999px; }
+
+    /* Tooltip on 3D Hover */
+    #hover-tooltip {
+      pointer-events: none;
+      transition: opacity 0.12s ease, transform 0.08s ease;
+    }
+
+    /* 3D Floating Pin Labels */
+    .pin-label-item {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .pin-label-item::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: -8px;
+      transform: translateX(-50%);
+      width: 2px;
+      height: 8px;
+      background: rgba(34, 211, 238, 0.7);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Pin Labels Layer -->
+  <div id="pin-labels-container" class="fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
+
+  <!-- Rich Floating Hover Tooltip (Follows Cursor) -->
+  <div id="hover-tooltip" class="fixed z-30 hidden w-72 p-3 rounded-2xl hud-panel border border-cyan-400/60 shadow-2xl">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <span id="hover-tooltip-code" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+        #01 PART
+      </span>
+      <span class="text-[10px] text-emerald-300 flex items-center gap-1">
+        <i class="fa-solid fa-hand-pointer"></i> คลิกดูสเปกเต็ม
+      </span>
+    </div>
+    <div id="hover-tooltip-title" class="text-xs sm:text-sm font-bold text-white leading-snug">
+      ชื่อชิ้นส่วน
+    </div>
+    <div id="hover-tooltip-sub" class="font-mono text-[10px] text-cyan-400/90 mt-0.5">
+      English Component Name
+    </div>
+    <p id="hover-tooltip-desc" class="text-[11px] text-slate-300 mt-1.5 leading-relaxed border-t border-slate-700/70 pt-1.5">
+      คำอธิบายหน้าที่แบบย่อ
+    </p>
+  </div>
+
+  <!-- TOP HEADER BAR -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & System Status -->
+    <div class="hud-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/30">
+        <i class="fa-solid fa-server text-lg"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold text-white tracking-wide">
+            EXASCALE-X1 SUPERCOMPUTER
+          </h1>
+          <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+            1.42 ExaFLOPS
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          ชี้เมาส์เพื่อดูชื่อชิ้นส่วน • ลากเพื่อหมุน 360° • คลิกเพื่อเจาะลึกสเปก
+        </p>
+      </div>
+    </div>
+
+    <!-- Camera Presets & Interactive Label Toggles -->
+    <div class="hud-panel rounded-2xl p-1.5 flex flex-wrap items-center gap-1.5 pointer-events-auto">
+      <button onclick="setCameraPreset('iso')" data-cam="iso" class="cam-btn hud-btn active px-2.5 py-1.5 rounded-xl text-xs font-medium">
+        <i class="fa-solid fa-cube mr-1"></i>มุมมองรวม
+      </button>
+      <button onclick="setCameraPreset('front')" data-cam="front" class="cam-btn hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium">
+        ด้านหน้า
+      </button>
+      <button onclick="setCameraPreset('side')" data-cam="side" class="cam-btn hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium">
+        ด้านข้าง
+      </button>
+      <button onclick="setCameraPreset('back')" data-cam="back" class="cam-btn hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium">
+        ด้านหลัง
+      </button>
+      <button onclick="setCameraPreset('top')" data-cam="top" class="cam-btn hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium">
+        ด้านบน
+      </button>
+      <div class="h-5 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
+      <button id="btn-hover-label" onclick="toggleHoverTooltipMode()" class="hud-btn active px-2.5 py-1.5 rounded-xl text-xs font-medium" title="เปิด/ปิดป้ายบอกชื่อเมื่อชี้เมาส์">
+        <i class="fa-solid fa-arrow-pointer text-cyan-400 mr-1"></i><span class="hidden md:inline">ป้ายชี้บอกชิ้นส่วน</span>
+      </button>
+      <button id="btn-3d-pins" onclick="toggle3DPinLabels()" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium" title="แสดงป้ายชื่อติดกับชิ้นส่วน 3D ทั้งหมด">
+        <i class="fa-solid fa-tags mr-1"></i><span class="hidden md:inline">ป้ายติดโมเดล 3D</span>
+      </button>
+      <button id="btn-autorotate" onclick="toggleAutoRotate()" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs font-medium" title="หมุนอัตโนมัติ 360°">
+        <i class="fa-solid fa-rotate mr-1"></i><span class="hidden lg:inline">หมุนอัตโนมัติ</span>
+      </button>
+      <button id="btn-thermal" onclick="toggleThermalFlow()" class="hud-btn active px-2.5 py-1.5 rounded-xl text-xs font-medium" title="จำลองการไหลเวียนน้ำหล่อเย็นและข้อมูล">
+        <i class="fa-solid fa-droplet text-cyan-400 mr-1"></i><span class="hidden lg:inline">ระบบไหลเวียน</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL: COMPONENT LIST & EXPLODED VIEW CONTROLS -->
+  <aside class="fixed left-3 top-20 bottom-3 z-20 w-72 sm:w-80 flex flex-col gap-3 pointer-events-none max-h-[calc(100vh-92px)]">
+    
+    <!-- Exploded View Controller Card -->
+    <div class="hud-panel rounded-2xl p-4 pointer-events-auto space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+          <i class="fa-solid fa-layer-group"></i>
+          โหมดถอดแยกชิ้นส่วน
+        </span>
+        <span id="explode-percent-label" class="font-mono text-xs font-semibold text-white bg-cyan-500/20 px-2 py-0.5 rounded-md border border-cyan-400/30">
+          0%
+        </span>
+      </div>
+
+      <input id="explode-slider" type="range" min="0" max="100" value="0" oninput="onExplodeSlider(this.value)" class="w-full" />
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-explode-toggle" onclick="toggleExplode()" class="py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs shadow-lg shadow-cyan-500/25 transition active:scale-95 flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-up-right-and-down-left-from-center"></i>
+          <span>ถอดแยกชิ้นส่วน</span>
+        </button>
+        <button id="btn-isolate" onclick="toggleIsolateMode()" class="hud-btn py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5" title="ซ่อนชิ้นส่วนอื่นเพื่อดูเฉพาะชิ้นที่เลือก">
+          <i class="fa-solid fa-eye"></i>
+          <span>ดูเฉพาะชิ้นที่เลือก</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Component Selector List -->
+    <div class="hud-panel rounded-2xl p-3.5 pointer-events-auto flex-1 flex flex-col min-h-0">
+      <div class="flex items-center justify-between mb-2.5 px-1">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">
+          โครงสร้างหลัก (7 ส่วนประกอบ)
+        </h2>
+        <button onclick="selectComponent(null)" class="text-[11px] text-cyan-400 hover:underline">
+          แสดงทั้งหมด
+        </button>
+      </div>
+
+      <div id="component-list" class="space-y-1.5 overflow-y-auto pr-1 flex-1">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT PANEL: COMPONENT SPECIFICATION & DETAILS INSPECTOR -->
+  <aside id="inspector-panel" class="fixed right-3 top-20 bottom-3 z-20 w-80 sm:w-96 hud-panel rounded-2xl p-5 flex flex-col justify-between pointer-events-auto transition-all duration-300 max-h-[calc(100vh-92px)] overflow-y-auto">
+    <div class="space-y-4">
+      <!-- Header Badge -->
+      <div class="flex items-start justify-between gap-2 border-b border-slate-700/70 pb-3">
+        <div class="flex items-center gap-3">
+          <div id="insp-icon" class="w-11 h-11 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 text-lg shrink-0">
+            <i class="fa-solid fa-microchip"></i>
+          </div>
+          <div>
+            <span id="insp-code" class="font-mono text-[10px] uppercase tracking-widest text-cyan-400">SYSTEM OVERVIEW</span>
+            <h2 id="insp-title" class="text-base sm:text-lg font-bold text-white leading-snug">
+              สถาปัตยกรรมซูเปอร์คอมพิวเตอร์
+            </h2>
+          </div>
+        </div>
+        <button onclick="toggleInspectorMobile()" class="sm:hidden p-1.5 rounded-lg bg-slate-800 text-slate-400">
+          <i class="fa-solid fa-chevron-down"></i>
+        </button>
+      </div>
+
+      <!-- Description -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-circle-info"></i> หน้าที่และการทำงาน
+        </h3>
+        <p id="insp-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+          ซูเปอร์คอมพิวเตอร์ระดับ Exascale รวมหน่วยประมวลผลนับหมื่นแกนเข้าด้วยกันในตู้แร็คความหนาแน่นสูง เชื่อมต่อด้วยเครือข่ายความเร็วแสงและระบายความร้อนด้วยของเหลวโดยตรง เพื่อคำนวณงานวิจัย AI, สภาพอากาศ และการจำลองทางฟิสิกส์ขั้นสูง
+        </p>
+      </div>
+
+      <!-- Technical Specifications Grid -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-gauge-high"></i> ข้อมูลจำเพาะทางเทคนิค (Specs)
+        </h3>
+        <div id="insp-specs" class="grid grid-cols-2 gap-2">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Key Engineering Highlights -->
+      <div class="space-y-2">
+        <h3 class="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-bolt"></i> จุดเด่นเชิงวิศวกรรม
+        </h3>
+        <ul id="insp-highlights" class="space-y-1.5 text-xs text-slate-300">
+          <!-- Populated dynamically -->
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bottom Quick Action inside Inspector -->
+    <div class="pt-4 mt-4 border-t border-slate-700/70 flex items-center justify-between gap-2">
+      <button onclick="focusSelectedComponent()" class="flex-1 py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+        <i class="fa-solid fa-crosshairs"></i>
+        ซูมโฟกัสชิ้นนี้
+      </button>
+      <button onclick="stepComponent(1)" class="py-2 px-3 rounded-xl hud-btn text-xs font-semibold" title="ส่วนประกอบถัดไป">
+        ถัดไป <i class="fa-solid fa-arrow-right ml-1"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Mobile Bottom Toggle Bar (visible only on small screens) -->
+  <div class="fixed bottom-3 left-3 right-3 z-30 sm:hidden flex gap-2">
+    <button onclick="toggleMobileDrawer('left')" class="flex-1 py-2.5 rounded-xl hud-panel text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5">
+      <i class="fa-solid fa-sliders"></i> แยกชิ้นส่วน & รายการ
+    </button>
+    <button onclick="toggleMobileDrawer('right')" class="flex-1 py-2.5 rounded-xl hud-panel text-xs font-semibold text-white flex items-center justify-center gap-1.5">
+      <i class="fa-solid fa-circle-info text-cyan-400"></i> รายละเอียดสเปก
+    </button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. COMPONENT METADATA & THAI TECHNICAL SPECIFICATIONS
+    // =========================================================================
+    const SYSTEM_OVERVIEW = {
+      id: 'overview',
+      code: 'EXASCALE-X1 // ARCHITECTURE',
+      icon: 'fa-server',
+      title: 'ซูเปอร์คอมพิวเตอร์ระดับ Exascale',
+      desc: 'ซูเปอร์คอมพิวเตอร์ (Supercomputer) คือเครื่องคอมพิวเตอร์สมรรถนะสูงสุดที่รวมพลังของ CPU และ GPU นับหมื่นตัวให้ทำงานขนานกันเสมือนสมองเดียว รองรับการคำนวณระดับ ExaFLOPS (10¹⁸ ครั้งต่อวินาที) สำหรับงานฝึกโมเดล AI ขนาดยักษ์ การพยากรณ์อากาศโลก และการจำลองระดับโมเลกุล',
+      specs: [
+        { label: 'พลังประมวลผลรวม', value: '1.42 ExaFLOPS' },
+        { label: 'อัตราการใช้พลังงาน', value: '24.5 kW / ตู้แร็ค' },
+        { label: 'ระบบระบายความร้อน', value: 'Direct-to-Chip Liquid' },
+        { label: 'แบนด์วิดท์เครือข่าย', value: '3.2 Tbps / โหนด' }
+      ],
+      highlights: [
+        'กดปุ่ม "ถอดแยกชิ้นส่วน" หรือเลื่อนแถบด้านซ้ายเพื่อดูโครงสร้างภายในทีละชั้น',
+        'คลิกที่ชิ้นส่วน 3 มิติใดๆ บนหน้าจอเพื่อดูหน้าที่และสเปกของส่วนนั้นทันที',
+        'ออกแบบตามมาตรฐานตู้แร็คขนาด 48U ความหนาแน่นสูงพิเศษ'
+      ]
+    };
+
+    const COMPONENTS_DATA = [
+      {
+        id: 'chassis',
+        badge: '#01 ENCLOSURE',
+        code: 'PART 01 // ENCLOSURE',
+        icon: 'fa-border-all',
+        colorHex: '#38bdf8',
+        title: 'โครงตู้แร็คและกระจกนิรภัย',
+        enTitle: 'Server Chassis & Tempered Glass Door',
+        shortName: '1. โครงตู้แร็คและกระจกนิรภัย',
+        shortDesc: 'โครงอะลูมิเนียมมาตรฐาน 48U รองรับน้ำหนัก 1.6 ตัน พร้อมประตูกระจกนิรภัยและไฟสถานะ',
+        pinOffset: new THREE.Vector3(-1.1, 1.4, 1.15),
+        desc: 'โครงสร้างหลักทำจากอะลูมิเนียมอโนไดซ์และเหล็กกล้าความแข็งแรงสูงขนาดมาตรฐาน 48U ออกแบบให้รับน้ำหนักอุปกรณ์ได้มากกว่า 1,500 กิโลกรัม มาพร้อมประตูกระจกนิรภัยรมดำแบบโปร่งใสและแถบไฟ LED แสดงสถานะการทำงานของระบบแบบเรียลไทม์',
+        specs: [
+          { label: 'ขนาดมาตรฐาน', value: '48U Rack (2.2m)' },
+          { label: 'รองรับน้ำหนักสูงสุด', value: '1,600 kg' },
+          { label: 'วัสดุโครงสร้าง', value: 'Anodized Aluminum' },
+          { label: 'การป้องกัน EMI', value: 'Shielded Class-A' }
+        ],
+        highlights: [
+          'กระจกนิรภัยทนความร้อนสูงพร้อมซีลป้องกันฝุ่นและควบคุมการไหลของอากาศ',
+          'แถบไฟ Telemetry LED ด้านหน้าแจ้งเตือนอุณหภูมิและโหลดงานทันที',
+          'รางเลื่อนแบบ Tool-less ช่วยให้ช่างเทคนิคดึงเบลดออกมาซ่อมบำรุงได้รวดเร็ว'
+        ],
+        explodeOffset: new THREE.Vector3(-2.6, 0, 2.2),
+        focusOffset: new THREE.Vector3(4.5, 2.2, 5.2)
+      },
+      {
+        id: 'compute',
+        badge: '#02 COMPUTE BLADES',
+        code: 'PART 02 // COMPUTE NODES',
+        icon: 'fa-microchip',
+        colorHex: '#22d3ee',
+        title: 'หน่วยประมวลผลหลัก CPU & GPU',
+        enTitle: 'CPU & Tensor GPU Compute Blades',
+        shortName: '2. หน่วยประมวลผล CPU & GPU',
+        shortDesc: 'ถาดประมวลผลความหนาแน่นสูงรวมชิป GPU และ CPU นับล้านคอร์สำหรับคำนวณแบบขนาน',
+        pinOffset: new THREE.Vector3(0.1, 0.45, 0.92),
+        desc: 'หัวใจหลักในการคำนวณของซูเปอร์คอมพิวเตอร์ ประกอบด้วยถาดประมวลผลความหนาแน่นสูง (Compute Blades) ที่รวมชิป GPU สถาปัตยกรรม Tensor Core และ CPU หลายร้อยคอร์ไว้บนบอร์ดเดียวกัน เพื่อประมวลผลแบบขนาน (Parallel Computing) พร้อมกันนับล้านเธรด',
+        specs: [
+          { label: 'สถาปัตยกรรมชิป', value: '64x Tensor GPU + 32x CPU' },
+          { label: 'จำนวนคอร์รวม', value: '1,081,344 Cores' },
+          { label: 'ประสิทธิภาพ FP8/FP64', value: '1,420 PetaFLOPS' },
+          { label: 'อินเทอร์เฟซเชื่อมต่อ', value: 'PCIe Gen 6.0 / SXM' }
+        ],
+        highlights: [
+          'แต่ละเบลดเชื่อมต่อถึงกันด้วยบัสความเร็วสูง ลดค่าความหน่วง (Latency) เหลือระดับนาโนวินาที',
+          'หน้าสัมผัสทองคำ (Gold Edge Connectors) รองรับการถอดเปลี่ยนขณะเปิดเครื่อง (Hot-Swap)',
+          'ออกแบบมาเพื่อเร่งความเร็ว Deep Learning และ Computational Fluid Dynamics'
+        ],
+        explodeOffset: new THREE.Vector3(0, 0, 2.8),
+        focusOffset: new THREE.Vector3(2.8, 1.4, 3.6)
+      },
+      {
+        id: 'cooling',
+        badge: '#03 LIQUID COOLING',
+        code: 'PART 03 // LIQUID COOLING',
+        icon: 'fa-snowflake',
+        colorHex: '#06b6d4',
+        title: 'ระบบระบายความร้อนด้วยของเหลว',
+        enTitle: 'Direct-to-Chip Liquid Cooling & Radiator',
+        shortName: '3. ระบบระบายความร้อนด้วยของเหลว',
+        shortDesc: 'ท่อส่งสารหล่อเย็นสัมผัสชิปโดยตรงและส่งความร้อนสู่แผงหม้อน้ำทองแดงพร้อมพัดลม 6 ตัว',
+        pinOffset: new THREE.Vector3(0.95, 0.8, -0.6),
+        desc: 'เนื่องจากชิปประมวลผลความเร็วสูงปล่อยความร้อนมหาศาล พัดลมทั่วไปจึงไม่เพียงพอ ระบบนี้ใช้ท่อส่งสารหล่อเย็น (Coolant Manifold) วิ่งสัมผัสกับแผ่นทองแดง (Cold Plate) บนชิปโดยตรง แล้วส่งความร้อนไปแลกเปลี่ยนที่แผงหม้อน้ำและพัดลมเทอร์โบด้านหลัง',
+        specs: [
+          { label: 'ประสิทธิภาพดึงความร้อน', value: '95% Direct Capture' },
+          { label: 'อัตราการไหลของน้ำ', value: '45 ลิตร / นาที' },
+          { label: 'วัสดุบล็อกระบายความร้อน', value: 'OFHC Copper + Acrylic' },
+          { label: 'ค่า PUE เฉลี่ย', value: '1.08 (ประหยัดพลังงานสูง)' }
+        ],
+        highlights: [
+          'ท่อส่งสารหล่อเย็นแบบ Quick-Disconnect ป้องกันน้ำรั่วซึม 100% เมื่อถอดเบลด',
+          'ชุดพัดลมความเร็วสูงด้านหลังช่วยระบายความร้อนส่วนที่เหลือออกจากตู้แร็ค',
+          'ควบคุมอุณหภูมิชิปให้คงที่แม้ทำงานเต็มกำลัง 100% ตลอด 24 ชั่วโมง'
+        ],
+        explodeOffset: new THREE.Vector3(2.9, 0.2, -1.6),
+        focusOffset: new THREE.Vector3(3.8, 1.6, -3.4)
+      },
+      {
+        id: 'memory',
+        badge: '#04 MEMORY BANKS',
+        code: 'PART 04 // HBM & DDR5 MEMORY',
+        icon: 'fa-memory',
+        colorHex: '#a855f7',
+        title: 'หน่วยความจำความเร็วสูง HBM3e & DDR5',
+        enTitle: 'High-Bandwidth HBM3e & DDR5 ECC Banks',
+        shortName: '4. หน่วยความจำ HBM3e & DDR5',
+        shortDesc: 'แผงหน่วยความจำความจุ 128 TB พักข้อมูลชุดมหาศาลใกล้ตัวชิปด้วยระบบแก้ไขข้อผิดพลาด ECC',
+        pinOffset: new THREE.Vector3(-0.85, 0.35, 0.25),
+        desc: 'แผงหน่วยความจำความจุสูงที่วางเรียงชิดกับหน่วยประมวลผล ทำหน้าที่พักข้อมูลชุดมหาศาลที่กำลังคำนวณอยู่ ผสานทั้ง HBM3e (High Bandwidth Memory) แบบซ้อนชั้นแนวตั้งบนตัวชิป และแผง DDR5 ECC ความจุสูงสำหรับระบบปฏิบัติการและฐานข้อมูลในหน่วยความจำ',
+        specs: [
+          { label: 'ความจุหน่วยความจำรวม', value: '128 TB / ตู้แร็ค' },
+          { label: 'แบนด์วิดท์ HBM3e', value: '4.8 TB/s ต่อชิป' },
+          { label: 'ประเภทหน่วยความจำ', value: 'HBM3e + DDR5-6400 ECC' },
+          { label: 'ระบบตรวจสอบข้อผิดพลาด', value: 'Chipkill Advanced ECC' }
+        ],
+        highlights: [
+          'เทคโนโลยี ECC (Error-Correcting Code) ตรวจจับและแก้ไขบิตข้อมูลผิดพลาดอัตโนมัติ',
+          'ระยะทางระหว่างชิปหน่วยความจำกับ CPU/GPU สั้นมากเพื่อลดการใช้พลังงานในการส่งข้อมูล',
+          'รองรับการโหลดโมเดล AI ขนาดหลายแสนล้านพารามิเตอร์ไว้ในหน่วยความจำพร้อมกัน'
+        ],
+        explodeOffset: new THREE.Vector3(-2.7, 0.3, 0.3),
+        focusOffset: new THREE.Vector3(-3.2, 1.4, 2.5)
+      },
+      {
+        id: 'interconnect',
+        badge: '#05 INTERCONNECT',
+        code: 'PART 05 // INFINIBAND FABRIC',
+        icon: 'fa-network-wired',
+        colorHex: '#10b981',
+        title: 'สวิตช์เครือข่ายความเร็วสูง 800G',
+        enTitle: 'Quantum InfiniBand & NVLink Switch',
+        shortName: '5. ระบบเครือข่าย Interconnect Switch',
+        shortDesc: 'เชื่อมโยงทุกโหนดด้วยสายใยแก้วนำแสงความเร็ว 51.2 Tbps ลดความหน่วงระดับนาโนวินาที',
+        pinOffset: new THREE.Vector3(0, 1.85, 0.9),
+        desc: 'ระบบประสาทส่วนกลางที่เชื่อมโยงทุก Compute Node เข้าด้วยกันผ่านสายใยแก้วนำแสง (Optical Transceivers) และแบ็กเพลนทองแดงความถี่สูง ใช้เทคโนโลยี Quantum InfiniBand และ NVLink Switch เพื่อให้โหนดต่างๆ แลกเปลี่ยนผลลัพธ์การคำนวณได้เสมือนอยู่บนบอร์ดเดียวกัน',
+        specs: [
+          { label: 'เทคโนโลยีเครือข่าย', value: '800G Quantum InfiniBand' },
+          { label: 'แบนด์วิดท์รวมสวิตช์', value: '51.2 Tbps Non-Blocking' },
+          { label: 'ความหน่วง (Latency)', value: '< 130 นาโนวินาที' },
+          { label: 'รูปแบบโครงสร้าง', value: 'Dragonfly+ / Fat-Tree' }
+        ],
+        highlights: [
+          'รองรับ In-Network Computing ประมวลผลรวมข้อมูล (All-Reduce) ระหว่างทางบนตัวสวิตช์',
+          'พอร์ตแสง QSFP-DD / OSFP ความหนาแน่นสูงพร้อมไฟแสดงสถานะการรับ-ส่งข้อมูล',
+          'ป้องกันปัญหาคอขวดเมื่อขยายระบบเชื่อมต่อกันหลายร้อยตู้แร็ค'
+        ],
+        explodeOffset: new THREE.Vector3(0, 2.1, 1.1),
+        focusOffset: new THREE.Vector3(2.5, 2.8, 3.2)
+      },
+      {
+        id: 'storage',
+        badge: '#06 NVME STORAGE',
+        code: 'PART 06 // NVME STORAGE ARRAY',
+        icon: 'fa-hard-drive',
+        colorHex: '#f59e0b',
+        title: 'คลังจัดเก็บข้อมูลความเร็วสูง NVMe',
+        enTitle: 'All-Flash Enterprise NVMe SSD Array',
+        shortName: '6. คลังจัดเก็บข้อมูล NVMe SSD',
+        shortDesc: 'ถาดไดรฟ์ NVMe ความจุ 3.84 PB ส่งข้อมูลตรงเข้าสู่ GPU ได้โดยไม่ผ่าน CPU',
+        pinOffset: new THREE.Vector3(0.55, -0.95, 0.95),
+        desc: 'ชุดไดรฟ์จัดเก็บข้อมูลระดับองค์กรแบบ All-Flash NVMe U.3 / E3.S สำหรับบันทึก Checkpoint ระหว่างการคำนวณระยะยาวและป้อนชุดข้อมูลขนาดเพตะไบต์เข้าสู่ GPU อย่างต่อเนื่องโดยไม่ทำให้หน่วยประมวลผลต้องรอข้อมูล',
+        specs: [
+          { label: 'ความจุต่อตู้แร็ค', value: '3.84 Petabytes (PB)' },
+          { label: 'ความเร็วอ่าน/เขียนต่อเนื่อง', value: '280 GB/s' },
+          { label: 'ค่า IOPS สูงสุด', value: '42 ล้าน IOPS' },
+          { label: 'ระบบไฟล์ขนาน', value: 'Lustre / GPFS Parallel FS' }
+        ],
+        highlights: [
+          'รองรับเทคโนโลยี GPUDirect Storage ส่งข้อมูลจาก SSD ตรงเข้าหน่วยความจำ GPU โดยไม่ผ่าน CPU',
+          'ถาดไดรฟ์ด้านหน้าถอดเปลี่ยนได้ทันทีโดยไม่ต้องปิดระบบ (Hot-Pluggable)',
+          'มีระบบสำรองข้อมูล RAID-Z3 ป้องกันข้อมูลสูญหายแม้ไดรฟ์เสียหายพร้อมกันหลายตัว'
+        ],
+        explodeOffset: new THREE.Vector3(2.6, -0.4, 1.4),
+        focusOffset: new THREE.Vector3(3.2, 0.5, 3.2)
+      },
+      {
+        id: 'psu',
+        badge: '#07 POWER & BUSBAR',
+        code: 'PART 07 // POWER & BUSBAR',
+        icon: 'fa-plug-circle-bolt',
+        colorHex: '#ef4444',
+        title: 'ระบบจ่ายไฟสำรอง PSU & Busbar',
+        enTitle: 'Redundant Titanium PSU & 48V Busbar',
+        shortName: '7. ระบบจ่ายไฟสำรอง PSU & Busbar',
+        shortDesc: 'แหล่งจ่ายไฟสำรอง 36,000W ส่งไฟผ่านแท่งบัสบาร์ทองแดงทำงานต่อเนื่องไม่มีสะดุด',
+        pinOffset: new THREE.Vector3(-0.35, -1.6, 0.98),
+        desc: 'ชุดแหล่งจ่ายไฟประสิทธิภาพสูงระดับ 80 PLUS Titanium ที่แปลงไฟฟ้ากระแสสลับแรงดันสูงเป็นไฟกระแสตรง 48V DC ส่งผ่านแท่งบัสบาร์ทองแดง (Copper Busbar) ด้านหลังตู้แร็ค ออกแบบแบบ N+N Redundant หากโมดูลใดเสีย ตัวที่เหลือจะจ่ายไฟแทนทันทีโดยไม่มีสะดุด',
+        specs: [
+          { label: 'กำลังไฟรวมสูงสุด', value: '36,000 Watts (36 kW)' },
+          { label: 'ประสิทธิภาพการแปลงไฟ', value: '96.5% (80+ Titanium)' },
+          { label: 'สถาปัตยกรรมจ่ายไฟ', value: '48V DC Busbar (N+N)' },
+          { label: 'เวลาสลับไฟสำรอง', value: '0 ms (Zero-Downtime)' }
+        ],
+        highlights: [
+          'ใช้บัสบาร์ทองแดงขนาดใหญ่แทนสายไฟ ลดการสูญเสียพลังงานและเพิ่มพื้นที่ระบายอากาศ',
+          'ระบบจัดการพลังงานอัจฉริยะปรับรอบการทำงานตามโหลดของ GPU แบบเรียลไทม์',
+          'มีตัวเก็บประจุสำรองพลังงานชั่วขณะ (BBU) ป้องกันไฟกระชากระดับมิลลิวินาที'
+        ],
+        explodeOffset: new THREE.Vector3(0, -1.9, 1.4),
+        focusOffset: new THREE.Vector3(2.8, -0.6, 3.5)
+      }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, LIGHTING & PROCEDURAL TEXTURES
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x04070d);
+    scene.fog = new THREE.FogExp2(0x04070d, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(5.4, 2.6, 6.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2.4;
+    controls.maxDistance = 16;
+    controls.target.set(0, 0.2, 0);
+
+    // Procedural Canvas Texture Generator (PCB Circuit + Brushed Metal + Radiator Grid)
+    function createCircuitTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#071921';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle grid
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 512; i += 16) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+
+      // Gold & Cyan PCB traces
+      for (let i = 0; i < 65; i++) {
+        const x = Math.floor(Math.random() * 32) * 16;
+        const y = Math.floor(Math.random() * 32) * 16;
+        const len = (Math.floor(Math.random() * 8) + 2) * 16;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(245, 158, 11, 0.45)' : 'rgba(6, 182, 212, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        if (i % 2 === 0) {
+          ctx.lineTo(x + len, y);
+          ctx.lineTo(x + len + 16, y + 16);
+        } else {
+          ctx.lineTo(x, y + len);
+          ctx.lineTo(x + 16, y + len + 16);
+        }
+        ctx.stroke();
+
+        // Solder pads
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createHexVentTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = '#020617';
+      const step = 16;
+      for (let y = 0; y < 256; y += step) {
+        for (let x = 0; x < 256; x += step) {
+          const offsetX = (y / step) % 2 === 0 ? 0 : step / 2;
+          ctx.beginPath();
+          ctx.arc(x + offsetX, y, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 6);
+      return tex;
+    }
+
+    const pcbTexture = createCircuitTexture();
+    const ventTexture = createHexVentTexture();
+
+    // Lighting Setup (Data Center Atmosphere)
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.55);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.35);
+    keyLight.position.set(6, 9, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    scene.add(keyLight);
+
+    const rimLightCyan = new THREE.DirectionalLight(0x22d3ee, 1.1);
+    rimLightCyan.position.set(-6, 4, -5);
+    scene.add(rimLightCyan);
+
+    const warmAccentLight = new THREE.PointLight(0xf59e0b, 0.85, 12);
+    warmAccentLight.position.set(3, -1, 3);
+    scene.add(warmAccentLight);
+
+    const coreGlowLight = new THREE.PointLight(0x06b6d4, 1.4, 8);
+    coreGlowLight.position.set(0, 0.4, 0.8);
+    scene.add(coreGlowLight);
+
+    // Data Center Floor & Grid
+    const floorGeo = new THREE.PlaneGeometry(40, 40);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x060b14,
+      roughness: 0.25,
+      metalness: 0.8
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -2.25;
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    const gridHelper = new THREE.GridHelper(28, 28, 0x0e7490, 0x0f172a);
+    gridHelper.position.y = -2.24;
+    scene.add(gridHelper);
+
+    // Glowing Floor Ring under Supercomputer
+    const ringGeo = new THREE.RingGeometry(2.1, 2.22, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x22d3ee,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.45
+    });
+    const baseRing = new THREE.Mesh(ringGeo, ringMat);
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = -2.23;
+    scene.add(baseRing);
+
+    // =========================================================================
+    // 3. BUILD 3D SUPERCOMPUTER ARCHITECTURE (7 MODULAR SUBSYSTEMS)
+    // =========================================================================
+    const supercomputerRoot = new THREE.Group();
+    scene.add(supercomputerRoot);
+
+    const componentGroups = {};
+    const clickableMeshes = [];
+    const radiatorFans = [];
+    const coolantPulses = [];
+    const animatedLEDs = [];
+
+    function registerMesh(mesh, compId) {
+      mesh.userData.componentId = compId;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      clickableMeshes.push(mesh);
+      return mesh;
+    }
+
+    function createSubGroup(compId) {
+      const g = new THREE.Group();
+      componentGroups[compId] = g;
+      supercomputerRoot.add(g);
+      return g;
+    }
+
+    // Common PBR Materials
+    const darkFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.28 });
+    const brushedSteelMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9, roughness: 0.22 });
+    const pcbMat = new THREE.MeshStandardMaterial({ map: pcbTexture, metalness: 0.45, roughness: 0.45 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.92, roughness: 0.2 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.95, roughness: 0.15 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.16,
+      roughness: 0.1,
+      metalness: 0.1,
+      side: THREE.DoubleSide
+    });
+
+    // --- PART 01: SERVER CHASSIS & TEMPERED GLASS DOOR ---
+    const chassisGroup = createSubGroup('chassis');
+    const pillarPositions = [[-1.08, -1.08], [1.08, -1.08], [-1.08, 1.08], [1.08, 1.08]];
+    pillarPositions.forEach(([px, pz]) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 4.3, 0.14), darkFrameMat);
+      pillar.position.set(px, 0, pz);
+      chassisGroup.add(registerMesh(pillar, 'chassis'));
+    });
+
+    // Top & Bottom Frame Plates
+    [-2.12, 2.12].forEach(py => {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 2.3), darkFrameMat);
+      plate.position.set(0, py, 0);
+      chassisGroup.add(registerMesh(plate, 'chassis'));
+    });
+
+    // Side Perforated Vent Panels
+    [-1.12, 1.12].forEach(sx => {
+      const sidePanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 4.1, 2.04),
+        new THREE.MeshStandardMaterial({ map: ventTexture, metalness: 0.75, roughness: 0.35 })
+      );
+      sidePanel.position.set(sx, 0, 0);
+      chassisGroup.add(registerMesh(sidePanel, 'chassis'));
+    });
+
+    // Front Tempered Glass Door & Cyan Status Strips
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.04, 4.05, 0.04), glassMat);
+    frontGlass.position.set(0, 0, 1.12);
+    chassisGroup.add(registerMesh(frontGlass, 'chassis'));
+
+    [-1.01, 1.01].forEach(lx => {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.035, 3.9, 0.045),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9 })
+      );
+      strip.position.set(lx, 0, 1.13);
+      chassisGroup.add(registerMesh(strip, 'chassis'));
+    });
+
+    // --- PART 02: CPU & TENSOR GPU COMPUTE BLADES ---
+    const computeGroup = createSubGroup('compute');
+    for (let i = 0; i < 6; i++) {
+      const yPos = 1.25 - i * 0.34;
+      // Blade PCB Tray
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.06, 1.75), pcbMat);
+      tray.position.set(0, yPos, 0.05);
+      computeGroup.add(registerMesh(tray, 'compute'));
+
+      // Front Aluminum Handle & Status LED
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.22, 0.08), brushedSteelMat);
+      bezel.position.set(0, yPos + 0.06, 0.92);
+      computeGroup.add(registerMesh(bezel, 'compute'));
+
+      const led = new THREE.Mesh(
+        new THREE.SphereGeometry(0.025, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      );
+      led.position.set(-0.82, yPos + 0.06, 0.97);
+      led.userData.blinkSpeed = 4 + i * 0.7;
+      led.userData.blinkPhase = i * 1.1;
+      animatedLEDs.push(led);
+      computeGroup.add(led);
+
+      // 4x Tensor GPU Dies per Blade
+      for (let g = 0; g < 4; g++) {
+        const gx = -0.58 + g * 0.39;
+        const gpuDie = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.07, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x0891b2, emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.2 })
+        );
+        gpuDie.position.set(gx, yPos + 0.065, 0.22);
+        computeGroup.add(registerMesh(gpuDie, 'compute'));
+      }
+    }
+
+    // --- PART 03: LIQUID COOLING MANIFOLD & REAR RADIATOR FANS ---
+    const coolingGroup = createSubGroup('cooling');
+    // Vertical Coolant Supply & Return Pipes
+    [
+      { x: 0.82, color: 0x06b6d4 },
+      { x: 0.96, color: 0xf97316 }
+    ].forEach((pipeInfo, idx) => {
+      const pipe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 3.6, 16),
+        new THREE.MeshStandardMaterial({ color: pipeInfo.color, metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.85 })
+      );
+      pipe.position.set(pipeInfo.x, 0.1, -0.55);
+      coolingGroup.add(registerMesh(pipe, 'cooling'));
+
+      // Animated Coolant Flow Pulses inside pipes
+      for (let p = 0; p < 4; p++) {
+        const pulse = new THREE.Mesh(
+          new THREE.SphereGeometry(0.036, 10, 10),
+          new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x67e8f9 : 0xfdba74 })
+        );
+        pulse.position.set(pipeInfo.x, -1.5, -0.55);
+        pulse.userData.baseY = -1.5;
+        pulse.userData.offset = p * 0.8;
+        coolantPulses.push(pulse);
+        coolingGroup.add(pulse);
+      }
+    });
+
+    // Copper Cold Plates touching Compute Blades
+    for (let i = 0; i < 6; i++) {
+      const yPos = 1.32 - i * 0.34;
+      const coldPlate = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.035, 0.36), copperMat);
+      coldPlate.position.set(0.05, yPos, 0.22);
+      coolingGroup.add(registerMesh(coldPlate, 'cooling'));
+    }
+
+    // Rear Radiator & 6 Turbo Exhaust Fans
+    const radFrame = new THREE.Mesh(new THREE.BoxGeometry(1.96, 3.7, 0.18), darkFrameMat);
+    radFrame.position.set(0, 0.05, -0.98);
+    coolingGroup.add(registerMesh(radFrame, 'cooling'));
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 2; c++) {
+        const fanGroup = new THREE.Group();
+        fanGroup.position.set(-0.46 + c * 0.92, 1.15 - r * 1.1, -1.08);
+
+        const shroud = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.04, 12, 24), brushedSteelMat);
+        fanGroup.add(registerMesh(shroud, 'cooling'));
+
+        const rotor = new THREE.Group();
+        for (let b = 0; b < 7; b++) {
+          const blade = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 0.3, 0.015),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.25 })
+          );
+          blade.rotation.z = (b / 7) * Math.PI * 2;
+          blade.position.set(Math.cos(blade.rotation.z) * 0.16, Math.sin(blade.rotation.z) * 0.16, 0);
+          rotor.add(blade);
+        }
+        radiatorFans.push(rotor);
+        fanGroup.add(rotor);
+        coolingGroup.add(fanGroup);
+      }
+    }
+
+    // --- PART 04: HBM3e & DDR5 ECC MEMORY BANKS ---
+    const memoryGroup = createSubGroup('memory');
+    for (let i = 0; i < 6; i++) {
+      const yPos = 1.31 - i * 0.34;
+      for (let m = 0; m < 8; m++) {
+        const mx = -0.82 + m * 0.23;
+        const dimm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.035, 0.14, 0.58),
+          new THREE.MeshStandardMaterial({ color: 0x7e22ce, emissive: 0x9333ea, emissiveIntensity: 0.25, metalness: 0.75, roughness: 0.25 })
+        );
+        dimm.position.set(mx, yPos + 0.04, -0.35);
+        memoryGroup.add(registerMesh(dimm, 'memory'));
+      }
+    }
+
+    // --- PART 05: 800G QUANTUM INFINIBAND INTERCONNECT SWITCH ---
+    const interconnectGroup = createSubGroup('interconnect');
+    const switchChassis = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.42, 1.85), brushedSteelMat);
+    switchChassis.position.set(0, 1.75, 0.02);
+    interconnectGroup.add(registerMesh(switchChassis, 'interconnect'));
+
+    // QSFP-DD Optical Transceiver Ports + Blinking Activity LEDs
+    for (let p = 0; p < 16; p++) {
+      const px = -0.78 + p * 0.104;
+      const port = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075, 0.16, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.8, roughness: 0.2 })
+      );
+      port.position.set(px, 1.75, 0.94);
+      interconnectGroup.add(registerMesh(port, 'interconnect'));
+
+      const netLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.03, 0.02),
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
+      );
+      netLed.position.set(px, 1.87, 0.95);
+      netLed.userData.blinkSpeed = 9 + (p % 5) * 3;
+      netLed.userData.blinkPhase = p * 0.6;
+      animatedLEDs.push(netLed);
+      interconnectGroup.add(netLed);
+    }
+
+    // --- PART 06: ALL-FLASH NVME STORAGE ARRAY ---
+    const storageGroup = createSubGroup('storage');
+    const storageBay = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.56, 1.82), darkFrameMat);
+    storageBay.position.set(0, -0.95, 0.03);
+    storageGroup.add(registerMesh(storageBay, 'storage'));
+
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 12; col++) {
+        const dx = -0.84 + col * 0.152;
+        const dy = -0.82 - row * 0.25;
+        const drive = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.2, 0.9),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 })
+        );
+        drive.position.set(dx, dy, 0.52);
+        storageGroup.add(registerMesh(drive, 'storage'));
+
+        const amberLed = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, 0.025, 0.02),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+        );
+        amberLed.position.set(dx, dy + 0.06, 0.98);
+        amberLed.userData.blinkSpeed = 6 + ((row * 12 + col) % 7) * 2;
+        amberLed.userData.blinkPhase = col * 0.4;
+        animatedLEDs.push(amberLed);
+        storageGroup.add(amberLed);
+      }
+    }
+
+    // --- PART 07: REDUNDANT TITANIUM PSU & 48V COPPER BUSBAR ---
+    const psuGroup = createSubGroup('psu');
+    for (let u = 0; u < 4; u++) {
+      const ux = -0.69 + u * 0.46;
+      const psuModule = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.52, 1.85),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 })
+      );
+      psuModule.position.set(ux, -1.62, 0.02);
+      psuGroup.add(registerMesh(psuModule, 'psu'));
+
+      const redHandle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.06, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.35 })
+      );
+      redHandle.position.set(ux, -1.62, 0.96);
+      psuGroup.add(registerMesh(redHandle, 'psu'));
+    }
+
+    // Rear Vertical 48V Copper & Gold Busbars
+    [-0.22, 0.22].forEach((bx, idx) => {
+      const busbar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 3.6, 0.06),
+        idx === 0 ? copperMat : goldMat
+      );
+      busbar.position.set(bx, 0, -0.78);
+      psuGroup.add(registerMesh(busbar, 'psu'));
+    });
+
+    // =========================================================================
+    // 4. INTERACTION, RAYCASTING, HOVER HIGHLIGHT & 3D PIN LABELS
+    // =========================================================================
+    let targetExplode = 0;     // 0 to 1
+    let currentExplode = 0;    // Smoothed 0 to 1
+    let selectedCompId = null;
+    let hoveredCompId = null;
+    let isolateSelected = false;
+    let thermalFlowActive = true;
+    let hoverTooltipEnabled = true;
+    let pinLabelsEnabled = false;
+
+    // Smooth Camera Transition State
+    let camAnim = {
+      active: false,
+      targetPos: new THREE.Vector3(),
+      targetLook: new THREE.Vector3()
+    };
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const hoverTooltip = document.getElementById('hover-tooltip');
+    const hoverTooltipCode = document.getElementById('hover-tooltip-code');
+    const hoverTooltipTitle = document.getElementById('hover-tooltip-title');
+    const hoverTooltipSub = document.getElementById('hover-tooltip-sub');
+    const hoverTooltipDesc = document.getElementById('hover-tooltip-desc');
+    const pinLabelsContainer = document.getElementById('pin-labels-container');
+
+    // Create 3D Pin Label DOM Elements
+    const pinLabelElements = {};
+    COMPONENTS_DATA.forEach(comp => {
+      const el = document.createElement('div');
+      el.className = 'pin-label-item hidden px-2.5 py-1 rounded-xl hud-panel border border-cyan-400/50 text-[11px] font-semibold text-white shadow-lg whitespace-nowrap hover:border-cyan-300 hover:bg-cyan-950/90';
+      el.innerHTML = `<span class="text-cyan-300 font-mono mr-1">${comp.badge.split(' ')[0]}</span>${comp.title}`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectComponent(comp.id);
+        focusSelectedComponent();
+      });
+      el.addEventListener('mouseenter', () => {
+        setHoverHighlight(comp.id);
+      });
+      el.addEventListener('mouseleave', () => {
+        setHoverHighlight(null);
+      });
+      pinLabelsContainer.appendChild(el);
+      pinLabelElements[comp.id] = el;
+    });
+
+    // Apply Emissive Glow Highlight to Hovered/Selected 3D Component
+    function setHoverHighlight(compId) {
+      if (hoveredCompId === compId) return;
+      hoveredCompId = compId;
+
+      clickableMeshes.forEach(mesh => {
+        const mat = mesh.material;
+        if (!mat || !mat.emissive) return;
+
+        // Store original emissive color & intensity once
+        if (mat.userData.origEmissive === undefined) {
+          mat.userData.origEmissive = mat.emissive.getHex();
+          mat.userData.origEmissiveIntensity = mat.emissiveIntensity || 0;
+        }
+
+        const isHovered = compId && mesh.userData.componentId === compId;
+        if (isHovered) {
+          mat.emissive.setHex(0x06b6d4);
+          mat.emissiveIntensity = Math.max(mat.userData.origEmissiveIntensity, 0.42);
+        } else {
+          mat.emissive.setHex(mat.userData.origEmissive);
+          mat.emissiveIntensity = mat.userData.origEmissiveIntensity;
+        }
+      });
+
+      // Highlight matching 3D pin label if active
+      Object.entries(pinLabelElements).forEach(([id, el]) => {
+        if (id === compId) {
+          el.classList.add('border-cyan-300', 'ring-2', 'ring-cyan-400/50');
+        } else {
+          el.classList.remove('border-cyan-300', 'ring-2', 'ring-cyan-400/50');
+        }
+      });
+    }
+
+    function positionFloatingTooltip(clientX, clientY) {
+      const pad = 16;
+      const tipW = 288;
+      const tipH = hoverTooltip.offsetHeight || 130;
+
+      let left = clientX + pad;
+      let top = clientY + pad;
+
+      // Prevent tooltip from overflowing right or bottom screen edges
+      if (left + tipW > window.innerWidth - 12) {
+        left = clientX - tipW - pad;
+      }
+      if (top + tipH > window.innerHeight - 12) {
+        top = clientY - tipH - pad;
+      }
+
+      hoverTooltip.style.left = `${Math.max(12, left)}px`;
+      hoverTooltip.style.top = `${Math.max(12, top)}px`;
+    }
+
+    // Pointer Move for Hover Highlight & Tooltip
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      camAnim.active = false; // Cancel auto-glide if user grabs camera
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const visibleMeshes = clickableMeshes.filter(m => m.parent && m.parent.visible && (!m.parent.parent || m.parent.parent.visible));
+      const intersects = raycaster.intersectObjects(visibleMeshes, false);
+
+      if (intersects.length > 0) {
+        const compId = intersects[0].object.userData.componentId;
+        setHoverHighlight(compId);
+        container.style.cursor = 'pointer';
+
+        const data = COMPONENTS_DATA.find(c => c.id === compId);
+        if (data && hoverTooltipEnabled) {
+          hoverTooltipCode.textContent = data.badge;
+          hoverTooltipTitle.textContent = data.title;
+          hoverTooltipSub.textContent = data.enTitle;
+          hoverTooltipDesc.textContent = data.shortDesc;
+          hoverTooltip.classList.remove('hidden');
+          positionFloatingTooltip(e.clientX, e.clientY);
+        } else {
+          hoverTooltip.classList.add('hidden');
+        }
+      } else {
+        setHoverHighlight(null);
+        container.style.cursor = 'grab';
+        hoverTooltip.classList.add('hidden');
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerleave', () => {
+      setHoverHighlight(null);
+      hoverTooltip.classList.add('hidden');
+    });
+
+    // Click to Select Component (ignore drags)
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist < 6 && hoveredCompId) {
+        selectComponent(hoveredCompId);
+      }
+    });
+
+    function toggleHoverTooltipMode() {
+      hoverTooltipEnabled = !hoverTooltipEnabled;
+      document.getElementById('btn-hover-label').classList.toggle('active', hoverTooltipEnabled);
+      if (!hoverTooltipEnabled) {
+        hoverTooltip.classList.add('hidden');
+      }
+    }
+
+    function toggle3DPinLabels() {
+      pinLabelsEnabled = !pinLabelsEnabled;
+      document.getElementById('btn-3d-pins').classList.toggle('active', pinLabelsEnabled);
+      if (!pinLabelsEnabled) {
+        Object.values(pinLabelElements).forEach(el => el.classList.add('hidden'));
+      }
+    }
+
+    function update3DPinLabels() {
+      if (!pinLabelsEnabled) return;
+
+      const tempVec = new THREE.Vector3();
+      COMPONENTS_DATA.forEach(comp => {
+        const el = pinLabelElements[comp.id];
+        const group = componentGroups[comp.id];
+        if (!el || !group || !group.visible) {
+          if (el) el.classList.add('hidden');
+          return;
+        }
+
+        // Project 3D anchor point of component onto 2D screen coordinates
+        tempVec.copy(comp.pinOffset).add(group.position);
+        tempVec.project(camera);
+
+        // Hide if behind camera
+        if (tempVec.z > 1) {
+          el.classList.add('hidden');
+          return;
+        }
+
+        const x = (tempVec.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-(tempVec.y * 0.5) + 0.5) * window.innerHeight;
+
+        el.classList.remove('hidden');
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+      });
+    }
+
+    // Exploded View Controls
+    function onExplodeSlider(val) {
+      targetExplode = parseFloat(val) / 100;
+      document.getElementById('explode-percent-label').textContent = `${Math.round(val)}%`;
+      updateExplodeButtonUI();
+    }
+
+    function toggleExplode() {
+      targetExplode = targetExplode > 0.5 ? 0 : 1;
+      const pct = Math.round(targetExplode * 100);
+      document.getElementById('explode-slider').value = pct;
+      document.getElementById('explode-percent-label').textContent = `${pct}%`;
+      updateExplodeButtonUI();
+    }
+
+    function updateExplodeButtonUI() {
+      const btn = document.getElementById('btn-explode-toggle');
+      if (targetExplode > 0.5) {
+        btn.innerHTML = `<i class="fa-solid fa-down-left-and-up-right-to-center"></i><span>ประกอบกลับ</span>`;
+      } else {
+        btn.innerHTML = `<i class="fa-solid fa-up-right-and-down-left-from-center"></i><span>ถอดแยกชิ้นส่วน</span>`;
+      }
+    }
+
+    function toggleIsolateMode() {
+      isolateSelected = !isolateSelected;
+      const btn = document.getElementById('btn-isolate');
+      btn.classList.toggle('active', isolateSelected);
+
+      if (isolateSelected && !selectedCompId) {
+        selectComponent('compute');
+      }
+      applyVisibilityAndHighlight();
+    }
+
+    function applyVisibilityAndHighlight() {
+      Object.entries(componentGroups).forEach(([id, group]) => {
+        if (isolateSelected && selectedCompId) {
+          group.visible = (id === selectedCompId);
+        } else {
+          group.visible = true;
+        }
+      });
+    }
+
+    // Component Selection & Inspector Update
+    function selectComponent(compId) {
+      selectedCompId = compId;
+      applyVisibilityAndHighlight();
+      renderComponentList();
+
+      const data = compId
+        ? COMPONENTS_DATA.find(c => c.id === compId)
+        : SYSTEM_OVERVIEW;
+
+      if (!data) return;
+
+      document.getElementById('insp-code').textContent = data.code;
+      document.getElementById('insp-icon').innerHTML = `<i class="fa-solid ${data.icon}"></i>`;
+      document.getElementById('insp-title').textContent = data.title;
+      document.getElementById('insp-desc').textContent = data.desc;
+
+      const specsEl = document.getElementById('insp-specs');
+      specsEl.innerHTML = data.specs.map(s => `
+        <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-2.5">
+          <div class="text-[10px] text-slate-400">${s.label}</div>
+          <div class="font-mono text-xs sm:text-sm font-semibold text-cyan-300 mt-0.5">${s.value}</div>
+        </div>
+      `).join('');
+
+      const highEl = document.getElementById('insp-highlights');
+      highEl.innerHTML = data.highlights.map(h => `
+        <li class="flex items-start gap-2">
+          <i class="fa-solid fa-check text-emerald-400 mt-0.5 text-[11px]"></i>
+          <span>${h}</span>
+        </li>
+      `).join('');
+    }
+
+    function focusSelectedComponent() {
+      if (!selectedCompId) {
+        setCameraPreset('iso');
+        return;
+      }
+      const data = COMPONENTS_DATA.find(c => c.id === selectedCompId);
+      const group = componentGroups[selectedCompId];
+      if (!data || !group) return;
+
+      const worldPos = new THREE.Vector3();
+      group.getWorldPosition(worldPos);
+
+      camAnim.targetLook.copy(worldPos);
+      camAnim.targetPos.copy(worldPos).add(data.focusOffset);
+      camAnim.active = true;
+    }
+
+    function stepComponent(dir) {
+      const idx = COMPONENTS_DATA.findIndex(c => c.id === selectedCompId);
+      const nextIdx = (idx + dir + COMPONENTS_DATA.length) % COMPONENTS_DATA.length;
+      selectComponent(COMPONENTS_DATA[nextIdx].id);
+      focusSelectedComponent();
+    }
+
+    function renderComponentList() {
+      const listEl = document.getElementById('component-list');
+      listEl.innerHTML = COMPONENTS_DATA.map(c => {
+        const isActive = selectedCompId === c.id;
+        return `
+          <button onclick="selectComponent('${c.id}')"
+            class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition ${
+              isActive
+                ? 'bg-gradient-to-r from-cyan-500/25 to-blue-500/20 border border-cyan-400 text-white shadow-sm'
+                : 'bg-slate-900/55 hover:bg-slate-800/80 border border-slate-800 text-slate-300'
+            }">
+            <span class="flex items-center gap-2 truncate">
+              <i class="fa-solid ${c.icon} ${isActive ? 'text-cyan-300' : 'text-slate-400'} w-4 text-center"></i>
+              <span class="truncate">${c.shortName}</span>
+            </span>
+            <i class="fa-solid fa-chevron-right text-[10px] ${isActive ? 'text-cyan-300' : 'text-slate-600'}"></i>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Camera Presets
+    function setCameraPreset(preset) {
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.cam === preset);
+      });
+
+      const presets = {
+        iso:   { pos: [5.4, 2.6, 6.2], look: [0, 0.2, 0] },
+        front: { pos: [0, 0.3, 6.8],   look: [0, 0.2, 0] },
+        side:  { pos: [6.8, 0.5, 0],   look: [0, 0.2, 0] },
+        back:  { pos: [0, 0.4, -6.8],  look: [0, 0.2, 0] },
+        top:   { pos: [0.1, 7.6, 1.2], look: [0, 0.1, 0] }
+      };
+
+      const p = presets[preset] || presets.iso;
+      camAnim.targetPos.set(...p.pos);
+      camAnim.targetLook.set(...p.look);
+      camAnim.active = true;
+    }
+
+    function toggleAutoRotate() {
+      controls.autoRotate = !controls.autoRotate;
+      controls.autoRotateSpeed = 1.6;
+      document.getElementById('btn-autorotate').classList.toggle('active', controls.autoRotate);
+    }
+
+    function toggleThermalFlow() {
+      thermalFlowActive = !thermalFlowActive;
+      document.getElementById('btn-thermal').classList.toggle('active', thermalFlowActive);
+      coolantPulses.forEach(p => { p.visible = thermalFlowActive; });
+    }
+
+    // Mobile Drawer Helpers
+    function toggleMobileDrawer(side) {
+      if (side === 'left') {
+        const aside = document.querySelector('aside:first-of-type');
+        aside.classList.toggle('hidden');
+      } else {
+        const insp = document.getElementById('inspector-panel');
+        insp.classList.toggle('hidden');
+      }
+    }
+
+    function toggleInspectorMobile() {
+      document.getElementById('inspector-panel').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 5. MAIN 60FPS ANIMATION LOOP & RESIZE HANDLING
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. Smoothly interpolate Exploded View positions
+      currentExplode += (targetExplode - currentExplode) * 0.1;
+      COMPONENTS_DATA.forEach(comp => {
+        const group = componentGroups[comp.id];
+        if (group) {
+          group.position.copy(comp.explodeOffset).multiplyScalar(currentExplode);
+        }
+      });
+
+      // 2. Smooth Camera Preset Glide
+      if (camAnim.active) {
+        camera.position.lerp(camAnim.targetPos, 0.08);
+        controls.target.lerp(camAnim.targetLook, 0.08);
+        if (camera.position.distanceTo(camAnim.targetPos) < 0.03) {
+          camAnim.active = false;
+        }
+      }
+
+      // 3. Animate Radiator Fans & Coolant Flow Pulses
+      if (thermalFlowActive) {
+        radiatorFans.forEach(fan => {
+          fan.rotation.z += 0.14;
+        });
+
+        coolantPulses.forEach(pulse => {
+          const cycle = (elapsed * 1.4 + pulse.userData.offset) % 3.2;
+          pulse.position.y = pulse.userData.baseY + cycle;
+        });
+      }
+
+      // 4. Animate Data & Network Activity LEDs
+      animatedLEDs.forEach(led => {
+        const val = Math.sin(elapsed * led.userData.blinkSpeed + led.userData.blinkPhase);
+        led.visible = val > -0.2;
+      });
+
+      // 5. Subtle Pulse on Floor Ring & Core Light
+      baseRing.material.opacity = 0.35 + Math.sin(elapsed * 2.2) * 0.12;
+      coreGlowLight.intensity = 1.25 + Math.sin(elapsed * 3) * 0.25;
+
+      controls.update();
+      update3DPinLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Initialize UI & Start Loop
+    renderComponentList();
+    selectComponent(null);
+    animate();
+  </script>
+</body>
+</html>
