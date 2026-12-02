@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Network & Cloud Security Architecture | Zero Trust Interactive</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans Thai, Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans Thai"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            cyber: {
+              bg: '#040814',
+              panel: 'rgba(10, 18, 36, 0.78)',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              purple: '#a855f7',
+              red: '#ef4444',
+              amber: '#f59e0b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Three.js Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.160.0",
+        "three/addons/": "https://esm.sh/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040814;
+      color: #e2e8f0;
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(9, 16, 33, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-panel-danger {
+      background: rgba(35, 10, 18, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.22);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.65);
+    }
+
+    /* 3D Projected Callout Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .callout-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .callout-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px currentColor;
+      flex-shrink: 0;
+    }
+
+    .callout-line {
+      width: 22px;
+      height: 1.5px;
+      background: linear-gradient(90deg, currentColor, rgba(255,255,255,0.25));
+      flex-shrink: 0;
+    }
+
+    .callout-badge {
+      background: rgba(6, 12, 26, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.25;
+      white-space: nowrap;
+      color: #f1f5f9;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: all 0.2s ease;
+    }
+
+    .callout-pin:hover .callout-badge,
+    .callout-pin.active .callout-badge {
+      border-color: currentColor;
+      background: rgba(12, 24, 50, 0.96);
+      box-shadow: 0 0 16px rgba(6, 182, 212, 0.35);
+      transform: scale(1.04);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].cyber-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(30, 41, 59, 0.9);
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    input[type="range"].cyber-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #06b6d4;
+      border: 2px solid #e0f2fe;
+      box-shadow: 0 0 12px rgba(6, 182, 212, 0.8);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].cyber-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* Pulse animation for attack alert */
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .attack-pulse {
+      animation: pulseBorder 1.4s infinite;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D-to-2D Callout Labels Layer -->
+  <div id="labels-layer"></div>
+
+  <!-- Top Navigation & Control Header -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Title -->
+    <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500/30 to-purple-600/30 border border-cyan-400/40 flex items-center justify-center shadow-inner">
+        <svg class="w-5 h-5 text-cyan-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">
+          Network & Cloud Security <span class="text-cyan-400">3D</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">
+          สถาปัตยกรรมความปลอดภัยเครือข่ายและคลาวด์แบบ Zero Trust
+        </p>
+      </div>
+      <!-- Live Status Indicator -->
+      <div id="status-badge" class="ml-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="status-text">ปกติ (Normal)</span>
+      </div>
+    </div>
+
+    <!-- Quick Action Buttons -->
+    <div class="glass-panel rounded-xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-autorotate" title="หมุนอัตโนมัติ" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden md:inline">หมุนอัตโนมัติ</span>
+      </button>
+
+      <button id="btn-labels" title="เปิด/ปิดป้ายชี้บอก" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 hover:bg-cyan-500/30 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+        </svg>
+        <span class="hidden md:inline">ป้ายชี้บอก</span>
+      </button>
+
+      <button id="btn-reset" title="รีเซ็ตมุมกล้อง" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-slate-800/80 text-slate-200 border border-slate-600/40 hover:bg-slate-700/80 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+        <span class="hidden md:inline">รีเซ็ตมุมมอง</span>
+      </button>
+
+      <button id="btn-toggle-ui" title="ย่อ/ขยายแผงข้อมูล" class="px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 bg-slate-800/80 text-slate-200 border border-slate-600/40 hover:bg-slate-700/80 transition">
+        <svg id="icon-toggle-ui" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+        <span class="hidden lg:inline">เต็มจอ 3D</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Sidebar: 7 Architecture Modules List -->
+  <aside id="left-sidebar" class="fixed top-20 left-3 bottom-24 w-64 z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300 -translate-x-[115%] lg:translate-x-0">
+    <div class="px-4 py-3 border-b border-slate-700/60 flex items-center justify-between">
+      <div>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400">โครงสร้าง 7 โมดูล</h2>
+        <p class="text-[11px] text-slate-400">คลิกเพื่อซูมและดูรายละเอียด</p>
+      </div>
+      <button id="btn-close-left" class="lg:hidden p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800">
+        ✕
+      </button>
+    </div>
+    <div id="module-list" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+      <!-- Populated dynamically by JS -->
+    </div>
+    <!-- Live SOC Alert Mini Log -->
+    <div id="soc-log-box" class="p-3 border-t border-slate-700/60 bg-slate-950/60 text-[11px] font-mono">
+      <div class="flex items-center justify-between text-slate-400 mb-1">
+        <span>SIEM LIVE TELEMETRY</span>
+        <span id="telemetry-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      </div>
+      <div id="telemetry-text" class="text-emerald-300 truncate">✓ All 7 layers operational</div>
+    </div>
+  </aside>
+
+  <!-- Mobile Left Drawer Toggle Button -->
+  <button id="btn-open-left" class="lg:hidden fixed top-20 left-3 z-20 glass-panel px-3 py-2 rounded-xl text-xs font-medium text-cyan-300 flex items-center gap-1.5">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+    <span>7 โมดูล</span>
+  </button>
+
+  <!-- Right Sidebar: Detail Inspector Panel -->
+  <aside id="right-sidebar" class="fixed top-20 right-3 bottom-24 w-[92vw] sm:w-96 z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300 translate-x-[115%]">
+    <!-- Header -->
+    <div class="px-4 py-3 border-b border-slate-700/60 flex items-start justify-between gap-2 bg-slate-900/50">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 mb-0.5">
+          <span id="detail-layer-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">MODULE 01</span>
+          <span id="detail-zone-badge" class="text-[11px] text-slate-400">Perimeter</span>
+        </div>
+        <h2 id="detail-title-th" class="text-base font-bold text-white leading-snug">เลือกโมดูลเพื่อดูรายละเอียด</h2>
+        <p id="detail-title-en" class="text-xs font-mono text-cyan-300/90">Select a 3D Module</p>
+      </div>
+      <button id="btn-close-right" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition" title="ปิดแผงรายละเอียด">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Content -->
+    <div id="detail-content" class="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
+      <!-- Role & Function -->
+      <section>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1.5 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+          บทบาทและหน้าที่การทำงาน
+        </h3>
+        <p id="detail-role" class="text-slate-300 text-xs sm:text-[13px] leading-relaxed bg-slate-900/50 p-3 rounded-xl border border-slate-700/50">
+          คลิกที่โมเดล 3 มิติ, ป้ายชี้บอก หรือเมนูด้านซ้ายเพื่อศึกษาการทำงานของแต่ละชั้นในสถาปัตยกรรม Zero Trust
+        </p>
+      </section>
+
+      <!-- Key Technologies -->
+      <section>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-purple-400 mb-2 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+          เทคโนโลยีหลักที่ใช้ (Key Technologies)
+        </h3>
+        <div id="detail-tech" class="flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- Threats Mitigated -->
+      <section>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-red-400 mb-2 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+          ภัยคุกคามที่ป้องกันได้ (Threats Mitigated)
+        </h3>
+        <div id="detail-threats" class="flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- Best Practices -->
+      <section>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          แนวทางปฏิบัติที่ดี (Best Practices)
+        </h3>
+        <ul id="detail-practices" class="space-y-2 text-xs text-slate-300"></ul>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Bottom Control Dock: Exploded View & Traffic/Attack Simulation -->
+  <footer class="fixed bottom-3 left-3 right-3 z-30 flex justify-center pointer-events-none">
+    <div id="bottom-dock" class="glass-panel rounded-2xl px-4 py-2.5 flex flex-col md:flex-row items-center gap-3 md:gap-5 pointer-events-auto max-w-4xl w-full md:w-auto">
+      <!-- Exploded View Controls -->
+      <div class="flex items-center gap-3 w-full md:w-auto">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-assemble" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/50 transition">
+            ประกอบรวม
+          </button>
+          <button id="btn-explode" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/40 transition">
+            แยกส่วนทั้งหมด
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 flex-1 md:w-44">
+          <span class="text-[11px] text-slate-400 whitespace-nowrap">ระยะแยก:</span>
+          <input id="explode-slider" type="range" min="0" max="100" value="0" class="cyber-slider w-full" />
+          <span id="explode-val" class="text-xs font-mono text-cyan-300 w-9 text-right">0%</span>
+        </div>
+      </div>
+
+      <!-- Divider -->
+      <div class="hidden md:block w-px h-7 bg-slate-700/80"></div>
+
+      <!-- Traffic & Cyber Attack Simulation Switcher -->
+      <div class="flex items-center gap-2 w-full md:w-auto justify-center">
+        <button id="btn-mode-normal" class="flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 transition">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          สถานะปกติ (Normal)
+        </button>
+        <button id="btn-mode-attack" class="flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-600/40 hover:bg-red-500/20 hover:text-red-300 hover:border-red-500/40 transition">
+          <span class="w-2 h-2 rounded-full bg-red-500"></span>
+          จำลองการโจมตี (Attack)
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Main Three.js Application Script -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. MODULE METADATA (7 Zero Trust Architecture Modules - Thai + English)
+    // =========================================================================
+    const MODULES_DATA = [
+      {
+        id: 'internet',
+        index: 1,
+        code: 'MODULE 01',
+        zone: 'Untrusted Zone',
+        titleTh: 'อินเทอร์เน็ตภายนอกและแหล่งภัยคุกคาม',
+        titleEn: 'External Internet & Threat Actors',
+        shortLabel: '1. External Internet',
+        colorHex: '#38bdf8',
+        colorNum: 0x38bdf8,
+        basePos: new THREE.Vector3(0, 6.2, 0),
+        explodeOffset: new THREE.Vector3(0, 4.2, 0),
+        cameraOffset: new THREE.Vector3(6.5, 2.2, 7.5),
+        role: 'เครือข่ายสาธารณะภายนอกที่เชื่อมต่อผู้ใช้งานทั่วไป พันธมิตร และอุปกรณ์ IoT เข้าสู่ระบบคลาวด์ ซึ่งเป็นพื้นที่ที่ไม่น่าเชื่อถือ (Untrusted Zone) และเป็นต้นทางของการโจมตีทางไซเบอร์หลากหลายรูปแบบ เช่น Botnet, DDoS และการสแกนหาช่องโหว่',
+        technologies: ['BGP Routing', 'DNSSEC', 'Anycast CDN', 'Threat Intelligence Feeds', 'TLS 1.3'],
+        threats: ['Volumetric DDoS', 'Botnet Floods', 'Port Scanning', 'DNS Spoofing', 'Man-in-the-Middle (MitM)'],
+        practices: [
+          'ยึดหลัก Zero Trust "Never Trust, Always Verify" กับทุกทราฟฟิกที่มาจากภายนอก',
+          'เข้ารหัสการสื่อสารทั้งหมดตั้งแต่ต้นทางด้วย HTTPS / TLS 1.3',
+          'ใช้ Threat Intelligence Feed เพื่อบล็อก IP ที่มีประวัติการโจมตีล่วงหน้า'
+        ]
+      },
+      {
+        id: 'waf',
+        index: 2,
+        code: 'MODULE 02',
+        zone: 'Edge Perimeter',
+        titleTh: 'ปราการด่านหน้าป้องกัน DDoS และ WAF',
+        titleEn: 'Edge Security: DDoS Protection & WAF',
+        shortLabel: '2. Edge DDoS & WAF',
+        colorHex: '#f59e0b',
+        colorNum: 0xf59e0b,
+        basePos: new THREE.Vector3(0, 3.8, 0),
+        explodeOffset: new THREE.Vector3(0, 2.6, 0),
+        cameraOffset: new THREE.Vector3(6.5, 1.5, 7.2),
+        role: 'ด่านคัดกรองแรกที่ขอบเครือข่าย (Edge) ทำหน้าที่ดูดซับและกรองทราฟฟิกโจมตีขนาดใหญ่ (DDoS Mitigation) พร้อมตรวจสอบคำขอระดับแอปพลิเคชัน (Layer 7) ด้วย Web Application Firewall เพื่อป้องกันการเจาะระบบเว็บและ API',
+        technologies: ['Web Application Firewall (WAF)', 'L3/L4/L7 DDoS Mitigation', 'Rate Limiting', 'Bot Management', 'API Gateway'],
+        threats: ['DDoS / SYN Flood', 'SQL Injection (SQLi)', 'Cross-Site Scripting (XSS)', 'OWASP Top 10 Attacks', 'Credential Stuffing'],
+        practices: [
+          'เปิดใช้งาน OWASP Core Rule Set และปรับจูนกฎ WAF ให้เหมาะกับแอปพลิเคชัน',
+          'ตั้งค่า Rate Limiting และ Geo-blocking เพื่อลดภาระจากการยิงคำขอผิดปกติ',
+          'บังคับใช้ Schema Validation สำหรับทุก API Endpoint'
+        ]
+      },
+      {
+        id: 'firewall',
+        index: 3,
+        code: 'MODULE 03',
+        zone: 'Network Gateway',
+        titleTh: 'ไฟร์วอลล์ยุคใหม่และท่อเข้ารหัส VPN',
+        titleEn: 'Next-Gen Firewall & VPN Gateway',
+        shortLabel: '3. NGFW & VPN Gateway',
+        colorHex: '#06b6d4',
+        colorNum: 0x06b6d4,
+        basePos: new THREE.Vector3(0, 1.5, 0),
+        explodeOffset: new THREE.Vector3(0, 1.0, 0),
+        cameraOffset: new THREE.Vector3(6.5, 1.2, 7.2),
+        role: 'ควบคุมการเข้า-ออกของแพ็กเก็ตข้อมูลในระดับลึก (Deep Packet Inspection) พร้อมระบบตรวจจับและป้องกันการบุกรุก (IDS/IPS) รวมถึงสร้างท่อสื่อสารเข้ารหัส (VPN / ZTNA) สำหรับการเชื่อมต่อจากระยะไกลอย่างปลอดภัย',
+        technologies: ['Next-Gen Firewall (NGFW)', 'IPS / IDS', 'Deep Packet Inspection (DPI)', 'IPsec / WireGuard VPN', 'SSL Inspection'],
+        threats: ['Malware C2 Traffic', 'Exploit Payloads', 'Unauthorized Port Access', 'Data Exfiltration', 'Eavesdropping'],
+        practices: [
+          'ใช้หลักการ Default Deny ปิดทุกพอร์ตที่ไม่จำเป็นและเปิดเฉพาะที่ใช้งานจริง',
+          'อัปเดต Signature ของ IPS/IDS อย่างสม่ำเสมอเพื่อรับมือช่องโหว่ใหม่',
+          'แยกทราฟฟิกผู้ดูแลระบบผ่าน VPN หรือ Zero Trust Network Access (ZTNA)'
+        ]
+      },
+      {
+        id: 'iam',
+        index: 4,
+        code: 'MODULE 04',
+        zone: 'Identity Plane',
+        titleTh: 'ระบบยืนยันตัวตนและจัดการสิทธิ์ Zero Trust',
+        titleEn: 'Zero Trust IAM & Identity Plane',
+        shortLabel: '4. Zero Trust IAM',
+        colorHex: '#a855f7',
+        colorNum: 0xa855f7,
+        basePos: new THREE.Vector3(0, -0.8, 0),
+        explodeOffset: new THREE.Vector3(0, -0.6, 0),
+        cameraOffset: new THREE.Vector3(6.2, 1.0, 7.0),
+        role: 'หัวใจของสถาปัตยกรรม Zero Trust ทำหน้าที่พิสูจน์ตัวตน (Authentication) และตรวจสอบสิทธิ์ (Authorization) ของทั้งผู้ใช้และบริการ (Workload Identity) แบบต่อเนื่องก่อนอนุญาตให้เข้าถึงทรัพยากรภายในคลาวด์',
+        technologies: ['MFA / FIDO2 Passkeys', 'SSO (SAML 2.0 / OIDC)', 'RBAC & ABAC', 'PAM (Privileged Access)', 'Short-lived Tokens'],
+        threats: ['Credential Stuffing', 'Account Takeover (ATO)', 'Privilege Escalation', 'Phishing & Session Hijacking', 'Insider Threats'],
+        practices: [
+          'บังคับใช้ Multi-Factor Authentication (MFA) กับทุกบัญชี โดยเฉพาะผู้ดูแลระบบ',
+          'กำหนดสิทธิ์แบบ Least Privilege ให้สิทธิ์เท่าที่จำเป็นและใช้ Just-in-Time Access',
+          'หมุนเวียน Access Keys / Service Tokens อัตโนมัติและยกเลิกบัญชีที่ไม่ได้ใช้งาน'
+        ]
+      },
+      {
+        id: 'vpc',
+        index: 5,
+        code: 'MODULE 05',
+        zone: 'Cloud Network',
+        titleTh: 'เครือข่ายเสมือนและการแบ่งโซนละเอียด',
+        titleEn: 'Cloud VPC & Micro-segmentation',
+        shortLabel: '5. Cloud VPC & Subnets',
+        colorHex: '#3b82f6',
+        colorNum: 0x3b82f6,
+        basePos: new THREE.Vector3(0, -3.2, 0),
+        explodeOffset: new THREE.Vector3(0, -2.3, 0),
+        cameraOffset: new THREE.Vector3(7.8, 2.8, 8.2),
+        role: 'โครงสร้างเครือข่ายเสมือนบนคลาวด์ที่แยกพื้นที่ออกเป็น Public Subnet และ Private Subnet พร้อมทำ Micro-segmentation ด้วย Security Groups และ Network Policies เพื่อจำกัดการเคลื่อนที่ในแนวราบ (Lateral Movement) หากมีเครื่องใดถูกเจาะ',
+        technologies: ['Virtual Private Cloud (VPC)', 'Public / Private Subnets', 'Security Groups & NACL', 'Service Mesh (mTLS)', 'Private Link'],
+        threats: ['Lateral Movement', 'ARP / Network Sniffing', 'Unauthorized East-West Traffic', 'Misconfigured Public Exposure'],
+        practices: [
+          'วางฐานข้อมูลและเซิร์ฟเวอร์สำคัญไว้ใน Private Subnet ที่ไม่มี Public IP เสมอ',
+          'ใช้ Mutual TLS (mTLS) เข้ารหัสการสื่อสารระหว่างไมโครเซอร์วิสภายใน (East-West)',
+          'ตรวจสอบ VPC Flow Logs เพื่อตรวจหาการเชื่อมต่อที่ผิดปกติระหว่าง Subnet'
+        ]
+      },
+      {
+        id: 'vault',
+        index: 6,
+        code: 'MODULE 06',
+        zone: 'Data & Workload Plane',
+        titleTh: 'เซิร์ฟเวอร์ คอนเทนเนอร์ และคลังข้อมูลเข้ารหัส',
+        titleEn: 'Encrypted Cloud Workloads & Data Vault',
+        shortLabel: '6. Cloud Workloads & Vault',
+        colorHex: '#10b981',
+        colorNum: 0x10b981,
+        basePos: new THREE.Vector3(0, -6.0, 0),
+        explodeOffset: new THREE.Vector3(0, -4.2, 0),
+        cameraOffset: new THREE.Vector3(7.5, 1.8, 8.2),
+        role: 'ชั้นในสุดที่เก็บรักษาทรัพย์สินสำคัญขององค์กร ได้แก่ เครื่องเซิร์ฟเวอร์, คอนเทนเนอร์ (Kubernetes/Docker) และฐานข้อมูลที่เข้ารหัสทั้งขณะจัดเก็บ (Encryption at Rest) และขณะประมวลผล โดยจัดการกุญแจผ่าน KMS/HSM',
+        technologies: ['AES-256 Encryption', 'KMS & Hardware HSM', 'Container Security (CWPP)', 'Immutable Backups', 'Data Loss Prevention (DLP)'],
+        threats: ['Ransomware Encryption', 'Data Breach / Theft', 'Container Escape', 'Supply Chain Tampering'],
+        practices: [
+          'เข้ารหัสฐานข้อมูลและ Storage Volume ทั้งหมดด้วย AES-256 พร้อมแยกกุญแจใน KMS',
+          'สแกนช่องโหว่ Container Image ใน CI/CD Pipeline ก่อนนำขึ้น Production',
+          'สำรองข้อมูลแบบ Immutable Backup (WORM) เพื่อป้องกัน Ransomware ลบหรือเข้ารหัสไฟล์สำรอง'
+        ]
+      },
+      {
+        id: 'siem',
+        index: 7,
+        code: 'MODULE 07',
+        zone: 'Observability & Response',
+        titleTh: 'ศูนย์เฝ้าระวังและตรวจจับภัยคุกคาม',
+        titleEn: 'SIEM & SOC Monitoring',
+        shortLabel: '7. SIEM & SOC Radar',
+        colorHex: '#ec4899',
+        colorNum: 0xec4899,
+        basePos: new THREE.Vector3(6.4, 0.2, 0.5),
+        explodeOffset: new THREE.Vector3(3.6, 0.5, 0.5),
+        cameraOffset: new THREE.Vector3(5.5, 2.0, 7.5),
+        role: 'ศูนย์ปฏิบัติการความปลอดภัย (SOC) ที่รวบรวม Log และ Telemetry จากทุกชั้นทั้ง 6 โมดูลมาวิเคราะห์แบบเรียลไทม์ด้วย SIEM และ AI เพื่อตรวจจับพฤติกรรมผิดปกติ แจ้งเตือน และตอบสนองอัตโนมัติ (SOAR)',
+        technologies: ['SIEM (Log Correlation)', 'SOAR (Auto-Response)', 'XDR / EDR', 'UEBA (Behavior Analytics)', 'CSPM'],
+        threats: ['Advanced Persistent Threats (APT)', 'Zero-Day Anomalies', 'Silent Data Exfiltration', 'Alert Fatigue'],
+        practices: [
+          'รวมศูนย์ Log จาก WAF, Firewall, IAM, VPC และ Database ไว้ในระบบ SIEM เดียวกัน',
+          'สร้าง Playbook อัตโนมัติ (SOAR) เช่น บล็อก IP หรือระงับบัญชีทันทีเมื่อพบการบุกรุก',
+          'ซ้อมแผนรับมือเหตุฉุกเฉินทางไซเบอร์ (Incident Response Drill) เป็นประจำ'
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, CAMERA, RENDERER & CONTROLS SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x040814);
+    scene.fog = new THREE.FogExp2(0x040814, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 150);
+    const defaultCamPos = new THREE.Vector3(14.5, 5.5, 17.5);
+    const defaultTarget = new THREE.Vector3(1.0, -0.2, 0);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 5;
+    controls.maxDistance = 42;
+    controls.target.copy(defaultTarget);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.7;
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.65);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0x38bdf8, 1.4);
+    dirLight1.position.set(12, 18, 14);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0xa855f7, 0.9);
+    dirLight2.position.set(-14, -6, -12);
+    scene.add(dirLight2);
+
+    const bottomLight = new THREE.PointLight(0x10b981, 2.2, 22);
+    bottomLight.position.set(0, -7, 3);
+    scene.add(bottomLight);
+
+    // Subtle Background Starfield / Cyber Grid Floor
+    function createCyberEnvironment() {
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 450;
+      const positions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount * 3; i += 3) {
+        positions[i] = (Math.random() - 0.5) * 85;
+        positions[i + 1] = (Math.random() - 0.5) * 65;
+        positions[i + 2] = (Math.random() - 0.5) * 85;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.14, transparent: true, opacity: 0.45 });
+      scene.add(new THREE.Points(starGeo, starMat));
+
+      const floorGrid = new THREE.GridHelper(48, 36, 0x0e7490, 0x0f172a);
+      floorGrid.position.y = -11.8;
+      floorGrid.material.transparent = true;
+      floorGrid.material.opacity = 0.35;
+      scene.add(floorGrid);
+    }
+    createCyberEnvironment();
+
+    // =========================================================================
+    // 3. PROCEDURAL 3D GEOMETRY FOR ALL 7 MODULES
+    // =========================================================================
+    const moduleGroups = {};
+    const clickableMeshes = [];
+    const animatedParts = {
+      globe: null,
+      globeRing: null,
+      wafShield: null,
+      wafRing: null,
+      vpnRings: [],
+      iamRings: [],
+      iamCore: null,
+      vaultCrystal: null,
+      vaultLeds: [],
+      radarDish: null,
+      radarRing: null,
+      socAlertLight: null,
+      scanBeams: []
+    };
+
+    function tagModule(group, moduleId) {
+      group.traverse((child) => {
+        if (child.isMesh) {
+          child.userData.moduleId = moduleId;
+          clickableMeshes.push(child);
+        }
+      });
+    }
+
+    // --- MODULE 1: External Internet & Threat Actors ---
+    function buildModule1() {
+      const g = new THREE.Group();
+      // Holographic Wireframe Globe
+      const globeGeo = new THREE.IcosahedronGeometry(1.35, 2);
+      const globeMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.45,
+        wireframe: true
+      });
+      const globe = new THREE.Mesh(globeGeo, globeMat);
+      g.add(globe);
+      animatedParts.globe = globe;
+
+      // Glowing Inner Core
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.88, 24, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0x0369a1,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.35,
+          transparent: true,
+          opacity: 0.5
+        })
+      );
+      g.add(core);
+
+      // Orbiting External Nodes & Ring
+      const ringGroup = new THREE.Group();
+      const orbitRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.05, 0.03, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+      );
+      orbitRing.rotation.x = Math.PI / 2.2;
+      ringGroup.add(orbitRing);
+
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const isThreat = i % 2 === 0;
+        const node = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.18, 0),
+          new THREE.MeshStandardMaterial({
+            color: isThreat ? 0xef4444 : 0x38bdf8,
+            emissive: isThreat ? 0xef4444 : 0x38bdf8,
+            emissiveIntensity: 0.9
+          })
+        );
+        node.position.set(Math.cos(angle) * 2.05, Math.sin(angle) * 0.25, Math.sin(angle) * 2.05);
+        ringGroup.add(node);
+      }
+      g.add(ringGroup);
+      animatedParts.globeRing = ringGroup;
+
+      tagModule(g, 'internet');
+      return g;
+    }
+
+    // --- MODULE 2: Edge Security: DDoS Protection & WAF ---
+    function buildModule2() {
+      const g = new THREE.Group();
+
+      // Translucent Hexagonal Energy Shield
+      const hexGeo = new THREE.CylinderGeometry(2.35, 2.35, 0.32, 6);
+      const hexMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.55,
+        roughness: 0.2,
+        metalness: 0.6
+      });
+      const hexShield = new THREE.Mesh(hexGeo, hexMat);
+      g.add(hexShield);
+      animatedParts.wafShield = hexShield;
+
+      // Glowing Hexagonal Frame
+      const edges = new THREE.EdgesGeometry(hexGeo);
+      const edgeLine = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+      g.add(edgeLine);
+
+      // Rotating Outer Defense Ring with 6 Nodes
+      const wafRing = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(2.65, 0.045, 10, 6),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      wafRing.add(ring);
+      g.add(wafRing);
+      animatedParts.wafRing = wafRing;
+
+      tagModule(g, 'waf');
+      return g;
+    }
+
+    // --- MODULE 3: Next-Gen Firewall & VPN Gateway ---
+    function buildModule3() {
+      const g = new THREE.Group();
+
+      // Digital Firewall Brick Ring
+      const brickMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.35,
+        metalness: 0.7,
+        roughness: 0.25
+      });
+      const brickCount = 12;
+      const radius = 1.95;
+      for (let i = 0; i < brickCount; i++) {
+        const angle = (i / brickCount) * Math.PI * 2;
+        const brick = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.48, 0.32), brickMat);
+        brick.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        brick.lookAt(0, 0, 0);
+        g.add(brick);
+      }
+
+      // Central Encrypted VPN Tunnel Rings
+      for (let i = 0; i < 3; i++) {
+        const vpnRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.85 - i * 0.14, 0.055, 12, 32),
+          new THREE.MeshStandardMaterial({
+            color: 0x22d3ee,
+            emissive: 0x06b6d4,
+            emissiveIntensity: 0.9
+          })
+        );
+        vpnRing.rotation.x = Math.PI / 2;
+        vpnRing.position.y = (i - 1) * 0.32;
+        g.add(vpnRing);
+        animatedParts.vpnRings.push(vpnRing);
+      }
+
+      tagModule(g, 'firewall');
+      return g;
+    }
+
+    // --- MODULE 4: Zero Trust IAM ---
+    function buildModule4() {
+      const g = new THREE.Group();
+
+      // Central Glowing Purple Key / Identity Crystal
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.78, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x9333ea,
+          emissive: 0xa855f7,
+          emissiveIntensity: 0.85,
+          metalness: 0.4,
+          roughness: 0.15
+        })
+      );
+      g.add(core);
+      animatedParts.iamCore = core;
+
+      // 3 Concentric Gyroscopic Biometric Rings
+      const radii = [1.3, 1.7, 2.1];
+      radii.forEach((r, idx) => {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(r, 0.04, 12, 48),
+          new THREE.MeshStandardMaterial({
+            color: 0xc084fc,
+            emissive: 0xa855f7,
+            emissiveIntensity: 0.75
+          })
+        );
+        ring.rotation.x = Math.PI / 2 + idx * 0.35;
+        ring.rotation.y = idx * 0.5;
+        g.add(ring);
+        animatedParts.iamRings.push(ring);
+      });
+
+      tagModule(g, 'iam');
+      return g;
+    }
+
+    // --- MODULE 5: Cloud VPC & Micro-segmentation ---
+    function buildModule5() {
+      const g = new THREE.Group();
+
+      // Main VPC Base Platform
+      const baseGeo = new THREE.BoxGeometry(5.2, 0.18, 3.6);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x1e3a8a,
+        emissiveIntensity: 0.35,
+        metalness: 0.6,
+        roughness: 0.3
+      });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      g.add(base);
+
+      // Public Subnet Zone (Left - Cyan)
+      const pubZone = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.08, 3.0),
+        new THREE.MeshStandardMaterial({
+          color: 0x0284c7,
+          emissive: 0x06b6d4,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.65
+        })
+      );
+      pubZone.position.set(-1.3, 0.14, 0);
+      g.add(pubZone);
+
+      // Private Subnet Zone (Right - Emerald)
+      const privZone = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.08, 3.0),
+        new THREE.MeshStandardMaterial({
+          color: 0x059669,
+          emissive: 0x10b981,
+          emissiveIntensity: 0.4,
+          transparent: true,
+          opacity: 0.65
+        })
+      );
+      privZone.position.set(1.3, 0.14, 0);
+      g.add(privZone);
+
+      // 3D Routers & Switches on the Subnets
+      const routerMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.4,
+        metalness: 0.8
+      });
+      const routerPositions = [
+        [-1.3, 0.38, -0.75], [-1.3, 0.38, 0.75],
+        [1.3, 0.38, -0.75], [1.3, 0.38, 0.75]
+      ];
+      routerPositions.forEach(([x, y, z]) => {
+        const router = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16), routerMat);
+        router.position.set(x, y, z);
+        g.add(router);
+      });
+
+      // Micro-segmentation Divider Wall (Glowing Laser Barrier)
+      const divider = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.65, 3.1),
+        new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.7 })
+      );
+      divider.position.set(0, 0.45, 0);
+      g.add(divider);
+
+      tagModule(g, 'vpc');
+      return g;
+    }
+
+    // --- MODULE 6: Encrypted Cloud Workloads & Data Vault ---
+    function buildModule6() {
+      const g = new THREE.Group();
+
+      // Vault Base Pedestal
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.8, 3.0, 0.25, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x064e3b, emissiveIntensity: 0.4, metalness: 0.7 })
+      );
+      pedestal.position.y = -0.75;
+      g.add(pedestal);
+
+      // Central Encrypted Data Crystal
+      const crystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.92, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x10b981,
+          emissive: 0x34d399,
+          emissiveIntensity: 0.85,
+          transparent: true,
+          opacity: 0.88,
+          metalness: 0.2,
+          roughness: 0.1
+        })
+      );
+      crystal.position.y = 0.25;
+      g.add(crystal);
+      animatedParts.vaultCrystal = crystal;
+
+      // 3D Server Racks Surrounding the Vault
+      const rackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
+      for (let i = 0; i < 4; i++) {
+        const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const rack = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.35, 0.65), rackMat);
+        rack.position.set(Math.cos(angle) * 1.9, 0.05, Math.sin(angle) * 1.9);
+        rack.lookAt(0, 0.05, 0);
+        g.add(rack);
+
+        // Blinking Server LED
+        const led = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, 0.08, 0.05),
+          new THREE.MeshBasicMaterial({ color: 0x10b981 })
+        );
+        led.position.set(Math.cos(angle) * 1.56, 0.35, Math.sin(angle) * 1.56);
+        led.lookAt(0, 0.35, 0);
+        g.add(led);
+        animatedParts.vaultLeds.push(led);
+      }
+
+      // Floating Container Nodes (Microservices)
+      for (let i = 0; i < 4; i++) {
+        const angle = (i / 4) * Math.PI * 2;
+        const cube = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.42, 0.42),
+          new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.6
+          })
+        );
+        cube.position.set(Math.cos(angle) * 2.1, 0.55, Math.sin(angle) * 2.1);
+        g.add(cube);
+      }
+
+      tagModule(g, 'vault');
+      return g;
+    }
+
+    // --- MODULE 7: SIEM & SOC Monitoring ---
+    function buildModule7() {
+      const g = new THREE.Group();
+
+      // Floating Radar Base Core
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.55, 0.9, 1.6, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0x1e1b4b,
+          emissive: 0xec4899,
+          emissiveIntensity: 0.45,
+          metalness: 0.7
+        })
+      );
+      g.add(tower);
+
+      // Rotating Holographic Radar Ring
+      const radarRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.45, 0.045, 12, 48),
+        new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.9 })
+      );
+      radarRing.rotation.x = Math.PI / 2;
+      radarRing.position.y = 0.4;
+      g.add(radarRing);
+      animatedParts.radarRing = radarRing;
+
+      // Rotating Radar Dish / Scanner
+      const dish = new THREE.Mesh(
+        new THREE.ConeGeometry(0.75, 0.6, 16, 1, true),
+        new THREE.MeshStandardMaterial({
+          color: 0xf472b6,
+          emissive: 0xec4899,
+          emissiveIntensity: 0.7,
+          side: THREE.DoubleSide,
+          wireframe: true
+        })
+      );
+      dish.position.y = 1.15;
+      dish.rotation.x = Math.PI / 3;
+      g.add(dish);
+      animatedParts.radarDish = dish;
+
+      // Alert Beacon Sphere on Top
+      const alertLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x10b981 })
+      );
+      alertLight.position.y = 1.55;
+      g.add(alertLight);
+      animatedParts.socAlertLight = alertLight;
+
+      tagModule(g, 'siem');
+      return g;
+    }
+
+    // Instantiate and position all 7 modules
+    const builders = {
+      internet: buildModule1,
+      waf: buildModule2,
+      firewall: buildModule3,
+      iam: buildModule4,
+      vpc: buildModule5,
+      vault: buildModule6,
+      siem: buildModule7
+    };
+
+    MODULES_DATA.forEach((mod) => {
+      const group = builders[mod.id]();
+      group.position.copy(mod.basePos);
+      scene.add(group);
+      moduleGroups[mod.id] = group;
+    });
+
+    // =========================================================================
+    // 4. GUIDE LINES (EXPLODED VIEW) & SIEM SCANNING BEAMS
+    // =========================================================================
+    // Central vertical dashed guide line connecting Modules 1 -> 6
+    const spineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 6.2, 0),
+      new THREE.Vector3(0, -6.0, 0)
+    ]);
+    const spineMat = new THREE.LineDashedMaterial({
+      color: 0x38bdf8,
+      dashSize: 0.35,
+      gapSize: 0.25,
+      transparent: true,
+      opacity: 0.45
+    });
+    const spineLine = new THREE.Line(spineGeo, spineMat);
+    spineLine.computeLineDistances();
+    scene.add(spineLine);
+
+    // SIEM Scanning Laser Beams connecting Module 7 to Modules 1..6
+    const scanBeamGroup = new THREE.Group();
+    scene.add(scanBeamGroup);
+    for (let i = 0; i < 6; i++) {
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xec4899,
+        transparent: true,
+        opacity: 0.24
+      });
+      const beam = new THREE.Line(geo, mat);
+      scanBeamGroup.add(beam);
+      animatedParts.scanBeams.push({ line: beam, targetId: MODULES_DATA[i].id });
+    }
+
+    function updateDynamicLines() {
+      // Update vertical spine endpoints
+      const topPos = moduleGroups['internet'].position;
+      const botPos = moduleGroups['vault'].position;
+      const spinePos = spineLine.geometry.attributes.position;
+      spinePos.setXYZ(0, topPos.x, topPos.y, topPos.z);
+      spinePos.setXYZ(1, botPos.x, botPos.y, botPos.z);
+      spinePos.needsUpdate = true;
+      spineLine.computeLineDistances();
+
+      // Update SIEM scan beams
+      const siemPos = moduleGroups['siem'].position;
+      animatedParts.scanBeams.forEach((b) => {
+        const tPos = moduleGroups[b.targetId].position;
+        const attr = b.line.geometry.attributes.position;
+        attr.setXYZ(0, siemPos.x, siemPos.y + 0.4, siemPos.z);
+        attr.setXYZ(1, tPos.x, tPos.y, tPos.z);
+        attr.needsUpdate = true;
+      });
+    }
+
+    // =========================================================================
+    // 5. TRAFFIC & CYBER ATTACK PARTICLE SIMULATION
+    // =========================================================================
+    let isAttackMode = false;
+    const normalPackets = [];
+    const attackPackets = [];
+    const explosionParticles = [];
+
+    const packetGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    const normalMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const vaultMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    const attackMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+    // Create 18 normal traffic packets flowing top -> bottom
+    for (let i = 0; i < 18; i++) {
+      const mesh = new THREE.Mesh(packetGeo, i % 2 === 0 ? normalMat : vaultMat);
+      scene.add(mesh);
+      normalPackets.push({
+        mesh,
+        progress: Math.random(),
+        speed: 0.0035 + Math.random() * 0.0025,
+        angle: Math.random() * Math.PI * 2,
+        radius: 0.2 + Math.random() * 0.35
+      });
+    }
+
+    // Create 24 attack packets (active only in Attack Mode)
+    for (let i = 0; i < 24; i++) {
+      const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), attackMat);
+      mesh.visible = false;
+      scene.add(mesh);
+      attackPackets.push({
+        mesh,
+        progress: Math.random(),
+        speed: 0.009 + Math.random() * 0.007,
+        targetLayer: i % 3 === 0 ? 'firewall' : 'waf', // Most blocked at WAF, some reach NGFW
+        offsetX: (Math.random() - 0.5) * 2.2,
+        offsetZ: (Math.random() - 0.5) * 2.2
+      });
+    }
+
+    // Spawn burst particles when an attack packet is blocked
+    function spawnExplosion(pos) {
+      for (let i = 0; i < 6; i++) {
+        const p = new THREE.Mesh(
+          new THREE.BoxGeometry(0.09, 0.09, 0.09),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xef4444 : 0xf59e0b, transparent: true, opacity: 1 })
+        );
+        p.position.copy(pos);
+        scene.add(p);
+        explosionParticles.push({
+          mesh: p,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 0.14, (Math.random() - 0.2) * 0.12, (Math.random() - 0.5) * 0.14),
+          life: 1.0
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. 3D-TO-2D CALLOUT LABELS & UI GENERATION
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const moduleListEl = document.getElementById('module-list');
+    const labelElements = {};
+    let showLabels = true;
+    let selectedModuleId = null;
+
+    MODULES_DATA.forEach((mod) => {
+      // 1. Create 3D Callout Pin
+      const pin = document.createElement('div');
+      pin.className = 'callout-pin';
+      pin.style.color = mod.colorHex;
+      pin.innerHTML = `
+        <span class="callout-dot" style="background:${mod.colorHex}"></span>
+        <span class="callout-line"></span>
+        <div class="callout-badge">
+          <div class="font-semibold">${mod.shortLabel}</div>
+        </div>
+      `;
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectModule(mod.id);
+      });
+      labelsLayer.appendChild(pin);
+      labelElements[mod.id] = pin;
+
+      // 2. Create Left Sidebar Menu Item
+      const btn = document.createElement('button');
+      btn.id = `menu-btn-${mod.id}`;
+      btn.className = 'w-full text-left px-3 py-2.5 rounded-xl border border-transparent hover:bg-slate-800/70 hover:border-slate-700/70 transition flex items-center gap-2.5 group';
+      btn.innerHTML = `
+        <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow" style="background:${mod.colorHex}; box-shadow:0 0 8px ${mod.colorHex}"></span>
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold text-slate-100 truncate group-hover:text-cyan-300 transition">${mod.index}. ${mod.titleTh}</div>
+          <div class="text-[10px] font-mono text-slate-400 truncate">${mod.titleEn}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => {
+        selectModule(mod.id);
+        // Close mobile drawer after selection
+        document.getElementById('left-sidebar').classList.add('-translate-x-[115%]');
+      });
+      moduleListEl.appendChild(btn);
+    });
+
+    function updateCalloutLabels() {
+      if (!showLabels) {
+        labelsLayer.style.display = 'none';
+        return;
+      }
+      labelsLayer.style.display = 'block';
+
+      const widthHalf = window.innerWidth / 2;
+      const heightHalf = window.innerHeight / 2;
+
+      MODULES_DATA.forEach((mod) => {
+        const group = moduleGroups[mod.id];
+        const pin = labelElements[mod.id];
+
+        // Anchor point slightly to the right of each module
+        const anchor = group.position.clone();
+        anchor.x += mod.id === 'siem' ? 0 : 2.2;
+        anchor.y += 0.35;
+
+        const projected = anchor.project(camera);
+        if (projected.z > 1) {
+          pin.style.opacity = '0';
+          pin.style.pointerEvents = 'none';
+        } else {
+          const x = projected.x * widthHalf + widthHalf;
+          const y = -(projected.y * heightHalf) + heightHalf;
+          pin.style.left = `${x}px`;
+          pin.style.top = `${y}px`;
+          pin.style.opacity = '1';
+          pin.style.pointerEvents = 'auto';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 7. SELECTION, CAMERA FOCUS & DETAIL INSPECTOR
+    // =========================================================================
+    let isCameraTransitioning = false;
+    const camTargetPos = new THREE.Vector3();
+    const controlsTargetPos = new THREE.Vector3();
+
+    function selectModule(moduleId) {
+      const mod = MODULES_DATA.find((m) => m.id === moduleId);
+      if (!mod) return;
+
+      selectedModuleId = moduleId;
+
+      // Update active states in sidebar & labels
+      MODULES_DATA.forEach((m) => {
+        const btn = document.getElementById(`menu-btn-${m.id}`);
+        const pin = labelElements[m.id];
+        if (m.id === moduleId) {
+          btn.classList.add('bg-cyan-500/15', 'border-cyan-400/40');
+          pin.classList.add('active');
+        } else {
+          btn.classList.remove('bg-cyan-500/15', 'border-cyan-400/40');
+          pin.classList.remove('active');
+        }
+      });
+
+      // Emissive Highlight on Selected 3D Module
+      MODULES_DATA.forEach((m) => {
+        const grp = moduleGroups[m.id];
+        grp.traverse((child) => {
+          if (child.isMesh && child.material && 'emissiveIntensity' in child.material) {
+            if (child.userData.origEmissive === undefined) {
+              child.userData.origEmissive = child.material.emissiveIntensity;
+            }
+            child.material.emissiveIntensity = (m.id === moduleId)
+              ? Math.min(child.userData.origEmissive + 0.55, 1.6)
+              : child.userData.origEmissive * 0.7;
+          }
+        });
+      });
+
+      // Populate Right Detail Inspector Panel
+      document.getElementById('detail-layer-badge').textContent = mod.code;
+      document.getElementById('detail-zone-badge').textContent = mod.zone;
+      document.getElementById('detail-title-th').textContent = mod.titleTh;
+      document.getElementById('detail-title-en').textContent = mod.titleEn;
+      document.getElementById('detail-role').textContent = mod.role;
+
+      document.getElementById('detail-tech').innerHTML = mod.technologies
+        .map((t) => `<span class="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-purple-500/15 text-purple-200 border border-purple-400/30">${t}</span>`)
+        .join('');
+
+      document.getElementById('detail-threats').innerHTML = mod.threats
+        .map((t) => `<span class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-red-500/15 text-red-300 border border-red-400/30">⚠ ${t}</span>`)
+        .join('');
+
+      document.getElementById('detail-practices').innerHTML = mod.practices
+        .map((p) => `<li class="flex items-start gap-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2.5"><span class="text-emerald-400 font-bold">✓</span><span>${p}</span></li>`)
+        .join('');
+
+      // Slide in Right Inspector Panel
+      document.getElementById('right-sidebar').classList.remove('translate-x-[115%]');
+
+      // Smoothly focus camera on selected module
+      const targetPos = moduleGroups[moduleId].position.clone();
+      controlsTargetPos.copy(targetPos);
+      camTargetPos.copy(targetPos).add(mod.cameraOffset);
+      isCameraTransitioning = true;
+    }
+
+    function resetView() {
+      selectedModuleId = null;
+      document.getElementById('right-sidebar').classList.add('translate-x-[115%]');
+
+      MODULES_DATA.forEach((m) => {
+        document.getElementById(`menu-btn-${m.id}`).classList.remove('bg-cyan-500/15', 'border-cyan-400/40');
+        labelElements[m.id].classList.remove('active');
+        moduleGroups[m.id].traverse((child) => {
+          if (child.isMesh && child.material && child.userData.origEmissive !== undefined) {
+            child.material.emissiveIntensity = child.userData.origEmissive;
+          }
+        });
+      });
+
+      controlsTargetPos.copy(defaultTarget);
+      camTargetPos.copy(defaultCamPos);
+      isCameraTransitioning = true;
+    }
+
+    // =========================================================================
+    // 8. RAYCASTING (CLICK DIRECTLY ON 3D MODELS)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      isCameraTransitioning = false; // Allow user to take over camera immediately
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return; // Ignore drag/orbit gestures
+
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.moduleId) {
+        selectModule(hits[0].object.userData.moduleId);
+      }
+    });
+
+    // =========================================================================
+    // 9. UI EVENT LISTENERS (EXPLODED VIEW, ATTACK MODE, CONTROLS)
+    // =========================================================================
+    let targetExplode = 0;
+    let currentExplode = 0;
+
+    const explodeSlider = document.getElementById('explode-slider');
+    const explodeVal = document.getElementById('explode-val');
+
+    function setExplode(val) {
+      targetExplode = val / 100;
+      explodeSlider.value = val;
+      explodeVal.textContent = `${val}%`;
+    }
+
+    explodeSlider.addEventListener('input', (e) => setExplode(Number(e.target.value)));
+    document.getElementById('btn-assemble').addEventListener('click', () => setExplode(0));
+    document.getElementById('btn-explode').addEventListener('click', () => setExplode(100));
+
+    // Normal vs Attack Mode
+    const btnNormal = document.getElementById('btn-mode-normal');
+    const btnAttack = document.getElementById('btn-mode-attack');
+    const statusBadge = document.getElementById('status-badge');
+    const statusText = document.getElementById('status-text');
+    const telemetryText = document.getElementById('telemetry-text');
+    const telemetryDot = document.getElementById('telemetry-dot');
+
+    const attackLogs = [
+      '⚠ DDoS SYN Flood Blocked at WAF',
+      '⚠ SQL Injection Dropped (Layer 7)',
+      '⚠ Botnet Surge Mitigated by Edge',
+      '⚠ SIEM Alert: Port Scan Blocked at NGFW'
+    ];
+    let logInterval = null;
+
+    function setAttackMode(attack) {
+      isAttackMode = attack;
+      attackPackets.forEach((p) => { p.mesh.visible = attack; });
+
+      if (attack) {
+        btnAttack.className = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-red-500/25 text-red-300 border border-red-400/60 attack-pulse transition';
+        btnNormal.className = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-600/40 hover:bg-emerald-500/20 hover:text-emerald-300 transition';
+        statusBadge.className = 'ml-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-red-500/20 text-red-300 border border-red-500/50 flex items-center gap-1.5 attack-pulse';
+        statusText.textContent = 'กำลังถูกโจมตี (Under Attack)';
+        telemetryDot.className = 'w-2 h-2 rounded-full bg-red-500 animate-ping';
+        telemetryText.className = 'text-red-400 truncate';
+        telemetryText.textContent = attackLogs[0];
+
+        let idx = 1;
+        clearInterval(logInterval);
+        logInterval = setInterval(() => {
+          telemetryText.textContent = attackLogs[idx % attackLogs.length];
+          idx++;
+        }, 1800);
+      } else {
+        btnNormal.className = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 transition';
+        btnAttack.className = 'flex-1 md:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 bg-slate-800/80 text-slate-300 border border-slate-600/40 hover:bg-red-500/20 hover:text-red-300 transition';
+        statusBadge.className = 'ml-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5';
+        statusText.textContent = 'ปกติ (Normal)';
+        telemetryDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        telemetryText.className = 'text-emerald-300 truncate';
+        telemetryText.textContent = '✓ All 7 layers operational';
+        clearInterval(logInterval);
+      }
+    }
+
+    btnNormal.addEventListener('click', () => setAttackMode(false));
+    btnAttack.addEventListener('click', () => setAttackMode(true));
+
+    // Top Bar Controls
+    const btnAutoRotate = document.getElementById('btn-autorotate');
+    btnAutoRotate.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnAutoRotate.classList.toggle('bg-cyan-500/20', controls.autoRotate);
+      btnAutoRotate.classList.toggle('text-cyan-300', controls.autoRotate);
+      btnAutoRotate.classList.toggle('bg-slate-800/80', !controls.autoRotate);
+      btnAutoRotate.classList.toggle('text-slate-400', !controls.autoRotate);
+    });
+
+    const btnLabels = document.getElementById('btn-labels');
+    btnLabels.addEventListener('click', () => {
+      showLabels = !showLabels;
+      btnLabels.classList.toggle('bg-cyan-500/20', showLabels);
+      btnLabels.classList.toggle('text-cyan-300', showLabels);
+      btnLabels.classList.toggle('bg-slate-800/80', !showLabels);
+      btnLabels.classList.toggle('text-slate-400', !showLabels);
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', resetView);
+    document.getElementById('btn-close-right').addEventListener('click', () => {
+      document.getElementById('right-sidebar').classList.add('translate-x-[115%]');
+    });
+
+    // Mobile Left Drawer
+    document.getElementById('btn-open-left').addEventListener('click', () => {
+      document.getElementById('left-sidebar').classList.remove('-translate-x-[115%]');
+    });
+    document.getElementById('btn-close-left').addEventListener('click', () => {
+      document.getElementById('left-sidebar').classList.add('-translate-x-[115%]');
+    });
+
+    // Toggle Fullscreen 3D (Hide/Show Sidebars)
+    let isUiMinimal = false;
+    document.getElementById('btn-toggle-ui').addEventListener('click', () => {
+      isUiMinimal = !isUiMinimal;
+      const left = document.getElementById('left-sidebar');
+      const right = document.getElementById('right-sidebar');
+      if (isUiMinimal) {
+        left.classList.add('lg:-translate-x-[115%]', '-translate-x-[115%]');
+        right.classList.add('translate-x-[115%]');
+      } else {
+        left.classList.remove('lg:-translate-x-[115%]');
+      }
+    });
+
+    // Responsive Resize Handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 10. MAIN ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // 1. Smooth Exploded View Lerp
+      currentExplode += (targetExplode - currentExplode) * 0.08;
+      MODULES_DATA.forEach((mod) => {
+        const grp = moduleGroups[mod.id];
+        grp.position.set(
+          mod.basePos.x + mod.explodeOffset.x * currentExplode,
+          mod.basePos.y + mod.explodeOffset.y * currentExplode,
+          mod.basePos.z + mod.explodeOffset.z * currentExplode
+        );
+      });
+      updateDynamicLines();
+
+      // 2. Procedural Module Animations
+      if (animatedParts.globe) animatedParts.globe.rotation.y = t * 0.35;
+      if (animatedParts.globeRing) animatedParts.globeRing.rotation.y = -t * 0.5;
+      if (animatedParts.wafRing) animatedParts.wafRing.rotation.y = t * 0.8;
+      animatedParts.vpnRings.forEach((r, i) => {
+        r.rotation.z = t * (i % 2 === 0 ? 1.0 : -1.0);
+      });
+      if (animatedParts.iamCore) {
+        animatedParts.iamCore.rotation.y = t * 1.1;
+        animatedParts.iamCore.rotation.x = Math.sin(t) * 0.3;
+      }
+      animatedParts.iamRings.forEach((r, i) => {
+        r.rotation.z = t * (0.6 + i * 0.3) * (i % 2 === 0 ? 1 : -1);
+      });
+      if (animatedParts.vaultCrystal) {
+        animatedParts.vaultCrystal.rotation.y = t * 0.7;
+        animatedParts.vaultCrystal.position.y = 0.25 + Math.sin(t * 2.2) * 0.12;
+      }
+      if (animatedParts.radarDish) animatedParts.radarDish.rotation.y = t * 2.4;
+      if (animatedParts.radarRing) animatedParts.radarRing.rotation.z = -t * 0.8;
+
+      // SIEM Alert Beacon & Scanning Beams Color
+      if (animatedParts.socAlertLight) {
+        if (isAttackMode) {
+          const flash = Math.sin(t * 14) > 0;
+          animatedParts.socAlertLight.material.color.setHex(flash ? 0xef4444 : 0xf59e0b);
+          animatedParts.scanBeams.forEach((b) => {
+            b.line.material.color.setHex(0xef4444);
+            b.line.material.opacity = 0.45 + Math.sin(t * 10) * 0.2;
+          });
+        } else {
+          animatedParts.socAlertLight.material.color.setHex(0x10b981);
+          animatedParts.scanBeams.forEach((b) => {
+            b.line.material.color.setHex(0xec4899);
+            b.line.material.opacity = 0.22;
+          });
+        }
+      }
+
+      // 3. Normal Traffic Packets (Top -> Bottom)
+      const topY = moduleGroups['internet'].position.y;
+      const botY = moduleGroups['vault'].position.y;
+      normalPackets.forEach((p) => {
+        p.progress += p.speed;
+        if (p.progress > 1) p.progress = 0;
+        const y = THREE.MathUtils.lerp(topY, botY, p.progress);
+        const swirl = p.angle + p.progress * 5.0;
+        p.mesh.position.set(Math.cos(swirl) * p.radius, y, Math.sin(swirl) * p.radius);
+      });
+
+      // 4. Cyber Attack Packets & Block Explosions
+      if (isAttackMode) {
+        attackPackets.forEach((p) => {
+          p.progress += p.speed;
+          const targetY = moduleGroups[p.targetLayer].position.y + 0.25;
+          if (p.progress >= 1) {
+            spawnExplosion(new THREE.Vector3(p.offsetX * 0.65, targetY, p.offsetZ * 0.65));
+            p.progress = 0;
+          }
+          const y = THREE.MathUtils.lerp(topY, targetY, p.progress);
+          const spread = 1 - p.progress * 0.35;
+          p.mesh.position.set(p.offsetX * spread, y, p.offsetZ * spread);
+          p.mesh.rotation.x += 0.15;
+          p.mesh.rotation.y += 0.15;
+        });
+      }
+
+      // Update Explosion Particles
+      for (let i = explosionParticles.length - 1; i >= 0; i--) {
+        const ep = explosionParticles[i];
+        ep.mesh.position.add(ep.vel);
+        ep.life -= 0.045;
+        ep.mesh.material.opacity = Math.max(0, ep.life);
+        ep.mesh.scale.setScalar(Math.max(0.01, ep.life));
+        if (ep.life <= 0) {
+          scene.remove(ep.mesh);
+          explosionParticles.splice(i, 1);
+        }
+      }
+
+      // 5. Smooth Camera Focus Transition
+      if (isCameraTransitioning) {
+        camera.position.lerp(camTargetPos, 0.065);
+        controls.target.lerp(controlsTargetPos, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.08) {
+          isCameraTransitioning = false;
+        }
+      }
+
+      controls.update();
+      updateCalloutLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
